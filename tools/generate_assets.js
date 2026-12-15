@@ -13,15 +13,14 @@ const pythonScript = path.join(__dirname, 'generate_assets.py');
 let blenderCmd = 'blender';
 
 if (process.platform === 'win32' || process.env.WSL_DISTRO_NAME) {
-    // Standard installation paths for the official Blender installer
+    // Look for the portable Blender in common user-writable locations
     const possiblePaths = [
-        '/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 5.2/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 5.1/blender.exe',
+        '/mnt/c/Users/55124152/BlenderPortable/blender.exe',
+        '/mnt/d/BlenderPortable/blender.exe',
+        '/mnt/c/Users/55124152/Downloads/blender-4.2.1-windows-x64/blender.exe', // If extracted directly
+        // Fallback to standard installer paths just in case
         '/mnt/c/Program Files/Blender Foundation/Blender 4.5/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 4.2/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 4.1/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 4.0/blender.exe'
+        '/mnt/c/Program Files/Blender Foundation/Blender 4.2/blender.exe'
     ];
 
     let found = false;
@@ -34,7 +33,7 @@ if (process.platform === 'win32' || process.env.WSL_DISTRO_NAME) {
     }
 
     if (!found) {
-        console.warn("⚠️ Could not find Blender.exe automatically. Falling back to 'blender'.");
+        console.warn("⚠️ Could not find a portable Blender.exe automatically. Please check the path in the script.");
     }
 }
 
