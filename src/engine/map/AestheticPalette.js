@@ -1,9 +1,9 @@
 /**
  * Centralised exterior palette for the DarkLib map. Institutional, muted,
  * 1970s/80s broadcast-drama tones: cold grey concrete, darker roof, brown
- * trunk, flat green canopy, nicotine-yellow lit windows, near-black
- * inverted-hull outline. Kerb/tarmac/grass are reserved for the 6D.2 campus
- * baseboard.
+ * trunk, flat green canopy, nicotine-yellow lit windows, teal entrance
+ * glazing, near-black inverted-hull outline. kerb/tarmac/grass are reserved
+ * for the 6D.4 campus baseboard.
  */
 export const EXTERIOR_PALETTE = {
   concrete: 0x6b6a63,
@@ -13,6 +13,7 @@ export const EXTERIOR_PALETTE = {
   window_dark: 0x1a1f22,
   window_lit: 0xc8b04a,
   entrance: 0x2c2620,
+  entrance_glass: 0x3f9696,
   sign: 0xd8d2bd,
   mast: 0x3c3c3c,
   kerb: 0x777672,
@@ -33,6 +34,8 @@ export const MATERIAL_NAME_TO_PALETTE_KEY = {
   DL_Window_Dark: 'window_dark',
   DL_Window_Lit: 'window_lit',
   DL_Entrance: 'entrance',
+  DL_Entrance_Glass: 'entrance_glass',
   DL_Sign: 'sign',
-  DL_Mast: 'mast'
+  DL_Mast: 'mast',
+  DL_Grass: 'grass'
 };

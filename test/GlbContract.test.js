@@ -246,8 +246,10 @@ const SIX_D1_CONTRACTS = [
       'DL_Window_Dark',
       'DL_Window_Lit',
       'DL_Entrance',
+      'DL_Entrance_Glass',
       'DL_Sign',
-      'DL_Mast'
+      'DL_Mast',
+      'DL_Grass'
     ]
   },
   {

@@ -10,8 +10,10 @@
       "DL_Window_Dark": { "base_color": [0.10, 0.12, 0.13, 1.0] },
       "DL_Window_Lit": { "base_color": [0.78, 0.69, 0.29, 1.0] },
       "DL_Entrance": { "base_color": [0.17, 0.15, 0.13, 1.0] },
+      "DL_Entrance_Glass": { "base_color": [0.25, 0.59, 0.59, 1.0] },
       "DL_Sign": { "base_color": [0.85, 0.82, 0.74, 1.0] },
-      "DL_Mast": { "base_color": [0.24, 0.24, 0.24, 1.0] }
+      "DL_Mast": { "base_color": [0.24, 0.24, 0.24, 1.0] },
+      "DL_Grass": { "base_color": [0.17, 0.23, 0.13, 1.0] }
     },
     "texture_rules": {
       "min_size_px": 512,
@@ -44,10 +46,12 @@
         "DL_Window_Dark",
         "DL_Window_Lit",
         "DL_Entrance",
+        "DL_Entrance_Glass",
         "DL_Sign",
-        "DL_Mast"
+        "DL_Mast",
+        "DL_Grass"
       ],
-      "description": "Hero library: 1970s concrete-and-glass institutional block with window bands, entrance canopy, rooftop mast and sign plate."
+      "description": "Hero library: five-storey John Dalton-style concrete courtyard block with slanted ribbon windows, teal glass entrance portal, rooftop mast and sign plate."
     },
     {
       "id": "building_generic",

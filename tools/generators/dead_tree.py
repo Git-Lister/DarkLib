@@ -1,7 +1,8 @@
-"""Gnarled dead tree prop generator (Tranche 6D.1).
+"""Gnarled dead tree prop generator (Tranche 6D.3 polish).
 
-Twisted tapered trunk, four main branches and twigs. All DL_Trunk, no leaves.
-One joined mesh named "DeadTree".
+Thick twisted tapered trunk (~0.5 base radius), chunky crooked main branches
+reaching ~4.7 m and sub-twigs. All DL_Trunk, no leaves. One joined mesh named
+"DeadTree".
 """
 
 from .common import (
@@ -11,25 +12,54 @@ from .common import (
 )
 
 TRUNK = [
-    ((0.0, 0.0, 0.0), (0.18, 0.05, 1.0), 0.30, 0.24),
-    ((0.18, 0.05, 1.0), (-0.12, 0.10, 2.0), 0.24, 0.18),
-    ((-0.12, 0.10, 2.0), (0.12, -0.05, 2.9), 0.18, 0.11)
+    ((0.0, 0.0, 0.0), (0.24, 0.10, 0.95), 0.50, 0.36),
+    ((0.24, 0.10, 0.95), (-0.14, 0.18, 1.90), 0.36, 0.26),
+    ((-0.14, 0.18, 1.90), (0.10, -0.04, 2.80), 0.26, 0.17)
 ]
 
-BRANCHES = [
-    ((0.10, -0.02, 2.75), (1.60, 0.30, 4.20), 0.11, 0.045),
-    ((0.00, 0.02, 2.65), (-1.50, 0.60, 4.00), 0.10, 0.04),
-    ((0.05, -0.02, 2.55), (0.30, -1.60, 4.40), 0.09, 0.035),
-    ((-0.05, 0.05, 2.70), (-0.30, 1.70, 3.90), 0.08, 0.03)
+# Each main branch is two crooked segments: (start, elbow, end, radii).
+MAIN_BRANCHES = [
+    (
+        ((0.04, 0.00, 2.70), (0.95, 0.35, 3.65), (1.75, 0.55, 4.60)),
+        (0.15, 0.065), (0.065, 0.03)
+    ),
+    (
+        ((-0.02, 0.02, 2.66), (-0.85, 0.55, 3.60), (-1.55, 1.00, 4.55)),
+        (0.14, 0.06), (0.06, 0.028)
+    ),
+    (
+        ((0.06, -0.02, 2.60), (0.35, -0.95, 3.60), (0.70, -1.85, 4.70)),
+        (0.13, 0.055), (0.055, 0.025)
+    ),
+    (
+        ((-0.05, 0.06, 2.64), (-0.45, 0.95, 3.50), (-0.85, 1.85, 4.35)),
+        (0.12, 0.05), (0.05, 0.022)
+    ),
+    (
+        ((0.08, 0.00, 2.72), (0.20, 0.15, 3.70), (0.05, 0.35, 4.95)),
+        (0.12, 0.05), (0.05, 0.02)
+    )
 ]
 
 SUB_BRANCHES = [
-    ((1.20, 0.22, 3.70), (2.05, 0.60, 4.70), 0.05, 0.015),
-    ((-1.05, 0.42, 3.55), (-1.95, 1.10, 4.40), 0.04, 0.012),
-    ((0.22, -1.05, 3.75), (0.55, -2.05, 4.80), 0.04, 0.012),
-    ((-0.22, 1.05, 3.45), (-0.75, 2.10, 4.30), 0.03, 0.01),
-    ((0.75, 0.18, 3.30), (1.10, 0.55, 4.05), 0.045, 0.012)
+    ((1.10, 0.40, 3.85), (1.85, 0.95, 4.45), 0.05, 0.015),
+    ((-1.00, 0.68, 3.80), (-1.90, 1.35, 4.30), 0.045, 0.014),
+    ((0.48, -1.25, 3.95), (1.10, -2.05, 4.55), 0.045, 0.013),
+    ((-0.62, 1.25, 3.75), (-1.25, 2.05, 4.20), 0.04, 0.012),
+    ((0.15, 0.25, 4.25), (0.45, 0.65, 4.90), 0.04, 0.012),
+    ((0.30, -0.75, 3.60), (0.20, -1.20, 4.35), 0.035, 0.011)
 ]
+
+
+def _add_limb(parts, name, start, end, radius_start, radius_end):
+    parts.append(create_tapered_limb(
+        name,
+        start,
+        end,
+        radius_start,
+        radius_end,
+        "DL_Trunk"
+    ))
 
 
 def build_dead_tree():
@@ -37,34 +67,44 @@ def build_dead_tree():
     parts = []
 
     for index, (start, end, radius_start, radius_end) in enumerate(TRUNK):
-        parts.append(create_tapered_limb(
+        _add_limb(
+            parts,
             f"DeadTree_Trunk{index}",
             start,
             end,
             radius_start,
-            radius_end,
-            "DL_Trunk"
-        ))
+            radius_end
+        )
 
-    for index, (start, end, radius_start, radius_end) in enumerate(BRANCHES):
-        parts.append(create_tapered_limb(
-            f"DeadTree_Branch{index}",
+    branch_index = 0
+    for (start, elbow, end), radii_a, radii_b in MAIN_BRANCHES:
+        _add_limb(
+            parts,
+            f"DeadTree_Branch{branch_index}A",
             start,
+            elbow,
+            radii_a[0],
+            radii_a[1]
+        )
+        _add_limb(
+            parts,
+            f"DeadTree_Branch{branch_index}B",
+            elbow,
             end,
-            radius_start,
-            radius_end,
-            "DL_Trunk"
-        ))
+            radii_b[0],
+            radii_b[1]
+        )
+        branch_index += 1
 
     for index, (start, end, radius_start, radius_end) in enumerate(SUB_BRANCHES):
-        parts.append(create_tapered_limb(
+        _add_limb(
+            parts,
             f"DeadTree_Twig{index}",
             start,
             end,
             radius_start,
-            radius_end,
-            "DL_Trunk"
-        ))
+            radius_end
+        )
 
     tree = join_objects(parts, "DeadTree")
     apply_flat_shading(tree)

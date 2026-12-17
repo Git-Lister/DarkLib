@@ -108,6 +108,7 @@ export default class MapScene {
     applyAestheticMaterials(deadTree, { outline: false });
     deadTree.position.set(8.5, 0, 0.5);
     deadTree.rotation.y = 0.7;
+    deadTree.scale.setScalar(1.8);
     this.scene.add(deadTree);
 
     // Large blank sign board in front of the library entrance (+Z facade).
