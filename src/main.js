@@ -55,18 +55,18 @@ async function main() {
     fadeOverlay.fadeOut(500).then(() => {
       eventBus.emit('sceneChanged', 'map');
 
-      sceneManager.loadMap();
-
-      return fadeOverlay.fadeIn(500);
+      return sceneManager.loadMap().then(() => fadeOverlay.fadeIn(500));
     });
   });
 
-  // Exit the library interior back to the map when the exit door is clicked.
+  // Exit the library interior back to the map near the library entrance when
+  // the exit door is clicked.
   eventBus.on('portalEntered', (payload) => {
     if (payload && payload.target === 'exit') {
       fadeOverlay.fadeOut(500).then(() => {
-        sceneManager.loadMap();
-        return fadeOverlay.fadeIn(500);
+        return sceneManager
+          .loadMap({ playerStart: { x: 0, z: 7.4 } })
+          .then(() => fadeOverlay.fadeIn(500));
       });
     }
   });

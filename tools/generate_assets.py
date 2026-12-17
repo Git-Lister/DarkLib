@@ -22,6 +22,7 @@ from generators.common import (  # noqa: E402
     clear_scene,
     export_glb,
     finalize_asset,
+    iter_mesh_objects,
     render_preview,
     write_preview_index_html
 )
@@ -50,11 +51,13 @@ def resolve_builder(builder_spec):
 
 
 def validate_materials(obj, asset_cfg, prefix="DL_"):
-    """Validates all mesh materials use the prefix and required list is present."""
+    """Validates all mesh materials (including hierarchy descendants) use the
+    prefix and the required material list is present."""
     material_names = []
-    for slot in obj.material_slots:
-        if slot.material is not None:
-            material_names.append(slot.material.name)
+    for mesh_obj in iter_mesh_objects(obj):
+        for slot in mesh_obj.material_slots:
+            if slot.material is not None:
+                material_names.append(slot.material.name)
     unique_names = sorted(set(material_names))
 
     if not unique_names:

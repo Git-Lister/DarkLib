@@ -125,8 +125,30 @@ export default class SceneManager {
    * @returns {void}
    */
   setScene(scene, camera) {
+    if (this.mapScene && this.mapScene.playerController) {
+      this.mapScene.playerController.setActive(false);
+    }
+    if (this.interiorScene && this.interiorScene.playerController) {
+      this.interiorScene.playerController.setActive(false);
+    }
+
     this.activeScene = scene;
     this.activeCamera = camera;
+
+    if (
+      this.mapScene &&
+      scene === this.mapScene.scene &&
+      this.mapScene.playerController
+    ) {
+      this.mapScene.playerController.setActive(true);
+    }
+    if (
+      this.interiorScene &&
+      scene === this.interiorScene.scene &&
+      this.interiorScene.playerController
+    ) {
+      this.interiorScene.playerController.setActive(true);
+    }
   }
 
   /**
@@ -150,10 +172,8 @@ export default class SceneManager {
     this.isTransitioning = true;
     this.fadeOverlay
       .fadeOut(500)
-      .then(() => {
-        this.loadInterior();
-        return this.fadeOverlay.fadeIn(500);
-      })
+      .then(() => this.loadInterior())
+      .then(() => this.fadeOverlay.fadeIn(500))
       .then(() => {
         this.isTransitioning = false;
       });
@@ -165,25 +185,25 @@ export default class SceneManager {
    * resolve so all .glb assets are loaded before rendering.
    * @returns {Promise<void>}
    */
-  async loadMap() {
+  async loadMap(options = {}) {
     if (!this.renderer) {
       throw new Error('SceneManager.loadMap: renderer not initialised');
     }
     this.mapScene = new MapScene(this.eventBus, this.gameState);
-    await this.mapScene.init(this.renderer);
+    await this.mapScene.init(this.renderer, options);
     this.setScene(this.mapScene.scene, this.mapScene.camera);
   }
 
   /**
    * Switch the active scene to the library interior.
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  loadInterior() {
+  async loadInterior() {
     if (!this.renderer) {
       throw new Error('SceneManager.loadInterior: renderer not initialised');
     }
     this.interiorScene = new InteriorScene(this.eventBus, this.gameState);
-    this.interiorScene.init(this.renderer);
+    await this.interiorScene.init(this.renderer);
     this.setScene(this.interiorScene.scene, this.interiorScene.camera);
   }
 

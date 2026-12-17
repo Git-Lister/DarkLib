@@ -90,6 +90,51 @@ function positionMinYs(gltf) {
   return minYs;
 }
 
+/**
+ * Computes world-space min Y for every primitive by accumulating node
+ * translations down the glTF node hierarchy (handles multi-node rigs whose
+ * part pivots are translated above/below the base).
+ * @param {object} gltf
+ * @returns {number[]}
+ */
+function worldPositionMinYs(gltf) {
+  const nodes = gltf.nodes || [];
+  const minYs = [];
+  const visit = (nodeIndex, parentY) => {
+    const node = nodes[nodeIndex];
+    if (!node) return;
+    const translationY =
+      Array.isArray(node.translation) && node.translation.length >= 2
+        ? node.translation[1]
+        : 0;
+    const worldY = parentY + translationY;
+    if (node.mesh !== undefined) {
+      const mesh = (gltf.meshes || [])[node.mesh];
+      for (const primitive of (mesh && mesh.primitives) || []) {
+        const posIndex = primitive.attributes && primitive.attributes.POSITION;
+        if (posIndex === undefined) continue;
+        const accessor = (gltf.accessors || [])[posIndex];
+        if (accessor && Array.isArray(accessor.min) && accessor.min.length >= 2) {
+          minYs.push(accessor.min[1] + worldY);
+        }
+      }
+    }
+    for (const childIndex of node.children || []) {
+      visit(childIndex, worldY);
+    }
+  };
+
+  const sceneIndex = gltf.scene ?? 0;
+  const scene = (gltf.scenes || [])[sceneIndex];
+  const roots = scene && Array.isArray(scene.nodes)
+    ? scene.nodes
+    : nodes.map((_, index) => index);
+  for (const rootIndex of roots) {
+    visit(rootIndex, 0);
+  }
+  return minYs;
+}
+
 describe('Asset manifest schema', () => {
   it('declares version 1 and a DL_* material/texture contract', () => {
     expect(manifest.version).toBe(1);
@@ -164,6 +209,29 @@ describe('Asset manifest schema', () => {
       ])
     );
   });
+
+  it('includes the 6G player character budget and rig materials', () => {
+    const player = manifest.assets.find((asset) => asset.id === 'player');
+
+    expect(player).toBeDefined();
+    expect(player.output).toBe('player.glb');
+    expect(player.builder).toBe('generators.player:build_player');
+    expect(player.category).toBe('character');
+    expect(player.max_tris).toBe(900);
+    expect(player.max_kb).toBe(180);
+    expect(player.materials).toEqual([
+      'DL_Coat',
+      'DL_Trousers',
+      'DL_Skin',
+      'DL_Hair',
+      'DL_Shirt'
+    ]);
+
+    const contract = manifest.material_contract.materials;
+    for (const name of player.materials) {
+      expect(contract[name]).toBeDefined();
+    }
+  });
 });
 
 describe('tree.glb contract', () => {
@@ -228,6 +296,63 @@ describe('library.glb contract', () => {
       expect(minY).toBeGreaterThanOrEqual(-0.01);
     }
     expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
+  });
+});
+
+describe('player.glb contract (Tranche 6G)', () => {
+  const playerAsset = manifest.assets.find((asset) => asset.id === 'player');
+  const playerGltf = readGlbJson(path.join(GLB_DIR, 'player.glb'));
+  const PART_NAMES = [
+    'Player_Body',
+    'Player_Head',
+    'Player_ArmL',
+    'Player_ArmR',
+    'Player_LegL',
+    'Player_LegR'
+  ];
+
+  it('has the exact character material set and no building/prop materials', () => {
+    expect(materialNames(playerGltf).sort()).toEqual(
+      ['DL_Coat', 'DL_Hair', 'DL_Shirt', 'DL_Skin', 'DL_Trousers'].sort()
+    );
+  });
+
+  it('exports the Player root Empty with six named rig part children', () => {
+    const nodes = playerGltf.nodes || [];
+    const rootIndex = nodes.findIndex((node) => node.name === 'Player');
+    expect(rootIndex).toBeGreaterThanOrEqual(0);
+
+    const root = nodes[rootIndex];
+    const childNames = (root.children || [])
+      .map((index) => nodes[index] && nodes[index].name)
+      .sort();
+    expect(childNames).toEqual([...PART_NAMES].sort());
+
+    // Each part must have its own mesh and pivot translation (arm/leg rigs).
+    for (const partName of PART_NAMES) {
+      const part = nodes.find((node) => node.name === partName);
+      expect(part, `${partName} node`).toBeDefined();
+      expect(part.mesh).toBeTypeOf('number');
+    }
+    const armL = nodes.find((node) => node.name === 'Player_ArmL');
+    const legL = nodes.find((node) => node.name === 'Player_LegL');
+    expect(armL.translation[1]).toBeGreaterThan(1.3);
+    expect(legL.translation[1]).toBeGreaterThan(0.7);
+  });
+
+  it('stays within the manifest triangle budget', () => {
+    expect(totalTriangles(playerGltf)).toBeLessThanOrEqual(playerAsset.max_tris);
+  });
+
+  it('has base min Y near zero in world space with a full-height character', () => {
+    const minYs = worldPositionMinYs(playerGltf);
+    expect(minYs.length).toBeGreaterThan(0);
+    for (const minY of minYs) {
+      expect(minY).toBeGreaterThanOrEqual(-0.01);
+    }
+    const baseY = Math.min(...minYs);
+    expect(baseY).toBeLessThanOrEqual(0.02);
+    expect(baseY).toBeGreaterThanOrEqual(-0.01);
   });
 });
 

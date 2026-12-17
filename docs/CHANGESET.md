@@ -1484,3 +1484,198 @@ Result: PASS — all 72 tests pass across 10 test files (including new 6D.5 shee
 
 ### Mobile
 No mobile-specific changes in Tranche 6D.5; shared sheen texture is a single 64x64 DataTexture shared by all window materials.
+
+# CHANGESET — Tranche 6G
+
+## Files Created
+
+- `docs/tranches/Tranche-6G.md` — full 6G tranche specification: multi-part player asset, pure movement helpers, free-roam controller, collider/arrival wiring, tests, and out-of-scope boundaries.
+- `tools/generators/player.py` — low-poly 1970s/80s institutional protagonist (~1.79 m) under root Empty `Player` with six named mesh parts `Player_Body`, `Player_Head`, `Player_ArmL`, `Player_ArmR`, `Player_LegL`, `Player_LegR`; shoulder pivots at Y=1.44 m, hip pivots at Y=0.86 m, head pivot at Y=1.50 m, feet at Z=0, facing -Y in Blender (glTF +Z). Coat torso/flared hem, shirt insert/collar, tie, head/hair cap/sideburns/fringe/glasses/nose, coat sleeves + skin hands, slate trousers + dark shoes. Uses `DL_Coat`, `DL_Trousers`, `DL_Skin`, `DL_Hair`, `DL_Shirt`.
+- `src/engine/player/Movement.js` — pure DOM-free movement helpers: `clampToBounds(x,z,bounds)`, `resolveMovement(pos,dx,dz,colliders,bounds,radius=0.35)` (circle-vs-AABB and circle-vs-circle, two-pass separation/sliding and bounds clamp), `directionFromKeys(keys)` (W/Up=-Z, S/Down=+Z, A/Left=-X, D/Right=+X, diagonal normalisation), `pointInBox`, `distanceToBox`.
+- `test/Movement.test.js` — 10 tests covering bounds margins, box blocking, diagonal wall sliding, circle push-out, bounds clamping, open-space traversal, two-pass corner separation, WASD/arrow axis mapping, diagonal normalisation, and box point/distance helpers.
+- `public/assets/blender/player.glb` — generated player rig (`264 tris`, `21.7 KB`; budget `900 tris / 180 KB`) with root `Player` and six named part nodes.
+- `public/assets/blender/previews/player.png` — generated 512×512 player preview.
+
+## Files Modified
+
+- `docs/tranches/Tranche-6E.md` — added sequencing note that instancing/LODs are deferred until after 6F (interiors) and 7 (content).
+- `docs/tranches/Tranche-6F.md` — added sequencing note that interior sculpting follows 6G and precedes 6E.
+- `src/engine/map/AestheticPalette.js` — added palette keys `coat: 0x4b4336`, `trousers: 0x2b2e33`, `skin: 0xb88e6e`, `hair: 0x261f1a`, `shirt: 0xb9b3a0`; added material-name mappings `DL_Coat`, `DL_Trousers`, `DL_Skin`, `DL_Hair`, `DL_Shirt`.
+- `tools/generators/common.py` — added matching five `DL_*` colours to `DL_MATERIAL_COLORS`; added `iter_mesh_objects`/`iter_hierarchy_objects`; made `apply_flat_shading`, `_world_bbox`, `finalize_asset`, `count_triangles` and `export_glb` hierarchy-aware while preserving single-mesh behaviour. `finalize_asset` bakes rotation/scale per mesh, then shifts root children to base-centre at Z=0 without destroying part pivot translations.
+- `tools/generate_assets.py` — `validate_materials()` now gathers materials from all mesh descendants of multi-part assets while keeping existing single-mesh validation intact.
+- `tools/asset_manifest.json` — added five character material contract entries and the `player` asset (`output: player.glb`, `builder: generators.player:build_player`, `category: character`, `max_tris: 900`, `max_kb: 180`, materials `DL_Coat`, `DL_Trousers`, `DL_Skin`, `DL_Hair`, `DL_Shirt`).
+- `src/engine/map/MapAssets.js` — added `createPlayerMesh()` which loads `/assets/blender/player.glb` through `AssetLoader` and clones the `Player` hierarchy while preserving named part nodes/pivot translations.
+- `src/engine/map/MapScene.js` — replaced the yellow `BoxGeometry` player with `player.glb` via `createPlayerMesh()` + `applyAestheticMaterials(..., { outline: false })`; added map bounds `{minX:-31,maxX:31,minZ:-23,maxZ:27,margin:0.4}`, split library boxes leaving the `x[-3,3]` portal gap, generic 7×5 node boxes, viaduct pier boxes, sign-board box, dead-tree/lamp/signpost circles; added library trigger `x[-3,3] z[5.8,7.6]` and generic-node 1.2 m arrival zones with 2.5 m reset hysteresis; starts player at `(0,0,10.5)` facing the library (`rotation.y = Math.PI`), with optional `playerStart` override.
+- `src/engine/player/PlayerController.js` — overhauled to drive the multi-part player group in free-roam map/interior modes: click/tap ground target movement (`speed = 4`, stop within `0.15 m`), WASD/arrows, touch-drag parity (`preventDefault`, single-touch drag vector), collision/sliding via `resolveMovement`, facing `atan2(actualDx, actualDz)` with interpolation, procedural arm/leg swing + body bob, room bounds/colliders, arrival-zone emission/reset hysteresis, active-scene gating, and preserved interior door/terminal raycasts (`portalEntered` / `interacted`). Exposes `setPlayerObject`, `setPosition`, `getPosition`, `setBounds`, `setColliders`, `setArrivalZones`, `setCurrentRoom`, `setDoors`, `setInteractables`, `setMode`, `setActive`, and `dispose`.
+- `src/engine/interior/InteriorScene.js` — `init()` is now async and loads the same `player.glb` rig before configuring the interior `PlayerController`; room changes configure bounds, colliders (entrance terminal desk), doors/interactables, and place the player at room centre with feet at `y=0`.
+- `src/engine/scenes/SceneManager.js` — `loadInterior()` and `_enterLibrary()` now await async interior loading before fading in; `setScene()` activates only the current scene's player controller so inactive controllers ignore input/update; `loadMap(options)` forwards `playerStart` to `MapScene.init`; existing `onResize()` half-height preservation unchanged.
+- `src/main.js` — initial map load now awaits `sceneManager.loadMap()` before fade-in; exit-door `portalEntered` handler awaits `loadMap({ playerStart: { x: 0, z: 7.4 } })` before fade-in so returning from the library places the player just outside the entrance at `(0,0,7.4)`.
+- `test/GlbContract.test.js` — added `worldPositionMinYs()` (accumulates glTF node translations) and 6G player contract tests covering manifest budget/materials, exact five-material set, root `Player` Empty with six named rig child nodes, own meshes and arm/leg pivot heights, triangle budget, and world-space base min Y near zero. Existing eight asset contracts remain intact.
+- `public/assets/blender/previews/index.html` and existing preview PNGs — regenerated by `npm run generate-assets`; index now includes `player.glb` row (`264 / 900`, `21.7 / 180 KB`). Existing eight `.glb` outputs are unchanged.
+
+## Assumptions
+
+- The player asset is a hierarchy under a root Empty (`Player`) with six named child meshes rather than one joined mesh; the asset pipeline supports both. Existing single-mesh assets continue through the original path and remain unchanged.
+- `finalize_asset()` shifts only direct hierarchy children by the world bbox offset so each part's pivot translation remains arm/leg-local; `apply_flat_shading`, material validation, triangle counting, world bbox/preview and GLB export traverse descendants.
+- The player is ~1.79 m tall (within the ~1.75 m low-poly protagonist intent) and uses circle radius `0.35` for ground-plane collision. Feet rest at `y=0`; procedural bob only adds a small visual `0.03` rise while walking.
+- Map colliders mirror the current generated geometry/placement: library core `[-7.5,7.5] × [-6.5,4.5]` plus front split boxes `[-7.5,-3]` and `[3,7.5]` over `z[4.5,6.8]`; generic buildings use the generated 7×5 footprint; viaduct piers are derived from generator local pier X positions and viaduct heading; sign board, dead tree, lamps and signposts use simple box/circle proxies.
+- Generic arrival zones expand each 7×5 building footprint by `1.2 m` for triggering and `2.5 m` for reset hysteresis. Library trigger is `x[-3,3] z[5.8,7.6]` with reset box `x[-4.5,4.5] z[4.3,9.1]`; zones are synced on spawn/teleport so starting or returning inside a trigger does not emit a spurious `nodeArrived`.
+- Interior movement is clamped to room bounds inset by player radius plus an entrance-room box collider around the terminal desk. Existing door/terminal raycast interaction is preserved; interior room geometry and sculpting remain out of scope (6F).
+- Initial map loading is awaited before fade-in, matching the existing awaited `MapScene.init()` contract and avoiding an empty-frame fade flash.
+- All existing eight `.glb` assets and their budgets are preserved (`tree` 30, `library` 2892, `building_generic` 840, `dead_tree` 380, `lamp_post` 64, `signpost` 64, `sign_board` 68, `viaduct` 264 tris).
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+
+- None beyond the 6G tranche itself. No instancing/LODs (6E), interior asset sculpting (6F), puzzle content expansion (7), post-processing/audio (8/9), or `npm run dev` execution. Existing camera, lighting, signage, baseboard/roads, and interior room geometry were left intact.
+
+## Questions / Uncertainties
+
+- None blocking. Visual confirmation of the sculpted protagonist and movement feel remains the user's manual gate via `npm run dev` or `public/assets/blender/previews/player.png`.
+
+## Testing Notes
+
+### Asset generation
+`npm run generate-assets` — verbatim output:
+```
+
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Loaded manifest v1 with 9 asset(s)
+Building asset 'tree' via generators.tree:build_tree ...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+13:26:09 | INFO: Starting glTF 2.0 export
+13:26:09 | INFO: Extracting primitive: Tree
+13:26:09 | INFO: Primitives created: 2
+13:26:09 | INFO: Finished glTF 2.0 export in 0.09940814971923828 s
+00:15.922  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\tree.png'
+
+Asset 'tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb (30 tris, 4.0 KB)
+Building asset 'library' via generators.library:build_library ...
+13:26:14 | INFO: Starting glTF 2.0 export
+13:26:14 | INFO: Extracting primitive: Library
+13:26:14 | INFO: Primitives created: 9
+13:26:14 | INFO: Finished glTF 2.0 export in 0.02392888069152832 s
+00:17.656  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\library.png'
+
+Asset 'library' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb (2892 tris, 204.4 KB)
+Building asset 'building_generic' via generators.building_generic:build_generic ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: BuildingGeneric
+13:26:15 | INFO: Primitives created: 4
+13:26:15 | INFO: Finished glTF 2.0 export in 0.014742851257324219 s
+00:17.969  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\building_generic.png'
+
+Asset 'building_generic' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\building_generic.glb (840 tris, 61.0 KB)
+Building asset 'dead_tree' via generators.dead_tree:build_dead_tree ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: DeadTree
+13:26:15 | INFO: Primitives created: 1
+13:26:15 | INFO: Finished glTF 2.0 export in 0.009223222732543945 s
+00:18.125  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\dead_tree.png'
+
+Asset 'dead_tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\dead_tree.glb (380 tris, 24.8 KB)
+Building asset 'lamp_post' via generators.lamp_post:build_lamp_post ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: LampPost
+13:26:15 | INFO: Primitives created: 2
+13:26:15 | INFO: Finished glTF 2.0 export in 0.010233640670776367 s
+00:18.265  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\lamp_post.png'
+
+Asset 'lamp_post' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\lamp_post.glb (64 tris, 6.1 KB)
+Building asset 'signpost' via generators.signpost:build_signpost ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: Signpost
+13:26:15 | INFO: Primitives created: 2
+13:26:15 | INFO: Finished glTF 2.0 export in 0.010012626647949219 s
+00:18.406  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\signpost.png'
+
+Asset 'signpost' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\signpost.glb (64 tris, 6.1 KB)
+Building asset 'sign_board' via generators.sign_board:build_sign_board ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: SignBoard
+13:26:15 | INFO: Primitives created: 2
+13:26:15 | INFO: Finished glTF 2.0 export in 0.01013040542602539 s
+00:18.562  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\sign_board.png'
+
+Asset 'sign_board' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\sign_board.glb (68 tris, 6.1 KB)
+Building asset 'viaduct' via generators.viaduct:build_viaduct ...
+13:26:15 | INFO: Starting glTF 2.0 export
+13:26:15 | INFO: Extracting primitive: Viaduct
+13:26:15 | INFO: Primitives created: 2
+13:26:15 | INFO: Finished glTF 2.0 export in 0.009749889373779297 s
+00:18.750  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\viaduct.png'
+
+Asset 'viaduct' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\viaduct.glb (264 tris, 20.0 KB)
+Building asset 'player' via generators.player:build_player ...
+13:26:16 | INFO: Starting glTF 2.0 export
+13:26:16 | INFO: Extracting primitive: Player_ArmL
+13:26:16 | INFO: Primitives created: 2
+13:26:16 | INFO: Extracting primitive: Player_ArmR
+13:26:16 | INFO: Primitives created: 2
+13:26:16 | INFO: Extracting primitive: Player_Body
+13:26:16 | INFO: Primitives created: 4
+13:26:16 | INFO: Extracting primitive: Player_Head
+13:26:16 | INFO: Primitives created: 2
+13:26:16 | INFO: Extracting primitive: Player_LegL
+13:26:16 | INFO: Primitives created: 2
+13:26:16 | INFO: Extracting primitive: Player_LegR
+13:26:16 | INFO: Primitives created: 2
+13:26:16 | INFO: Finished glTF 2.0 export in 0.02246379852294922 s
+00:18.937  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\player.png'
+
+Asset 'player' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\player.glb (264 tris, 21.7 KB)
+Preview index written to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\index.html
+Asset generation complete.
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+
+✅ Asset generation successful.
+```
+Result: PASS — 9 assets generated, including `player.glb` at 264 tris / 21.7 KB (budget 900 tris / 180 KB), root `Player` hierarchy with six named parts and five `DL_*` materials; existing eight `.glb` outputs unchanged.
+
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/MapData.test.js (7 tests) 4ms
+ ✓ test/Movement.test.js (10 tests) 7ms
+ ✓ test/RemoteReporter.test.js (7 tests) 9ms
+ ✓ test/GameState.test.js (6 tests) 11ms
+ ✓ test/GlbContract.test.js (23 tests) 23ms
+ ✓ test/CameraRig.test.js (3 tests) 4ms
+ ✓ test/EventBus.test.js (3 tests) 5ms
+ ✓ test/Outline.test.js (6 tests) 11ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/AestheticMaterials.test.js (14 tests) 18ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 41ms
+
+ Test Files  11 passed (11)
+      Tests  87 passed (87)
+   Start at  13:26:17
+   Duration  895ms (transform 189ms, setup 0ms, collect 577ms, tests 137ms, environment 4.90s, prepare 1.15s)
+```
+Result: PASS — all 87 tests pass across 11 test files (72 existing + 10 new `Movement` tests + 5 new player GLB contract tests).
+
+### Manual visual gate (user-performed)
+`npm run dev` was not run by the agent. Visual inspection is available via `public/assets/blender/previews/index.html` (including `player.png`) or the user's own dev run.
+
+### Mobile
+No mobile-specific input regressions: touch drag uses touch events with `preventDefault` and single-touch tracking; inactive scene controllers ignore input; movement/collision is pure 2D math over a small collider list with no physics library or extra draw-call overhead. Instancing/LODs and performance budgets remain scoped to 6E.

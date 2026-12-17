@@ -14,10 +14,32 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def iter_mesh_objects(obj):
+    """Yields `obj` and all descendant mesh objects in hierarchy order."""
+    if obj is None:
+        return
+    if obj.type == 'MESH':
+        yield obj
+    for child in obj.children:
+        yield from iter_mesh_objects(child)
+
+
+def iter_hierarchy_objects(obj):
+    """Yields `obj` and all descendant objects in hierarchy order."""
+    if obj is None:
+        return
+    yield obj
+    for child in obj.children:
+        yield from iter_hierarchy_objects(child)
+
+
 def apply_flat_shading(obj):
-    """Disables smooth shading on every polygon of the object."""
-    for poly in obj.data.polygons:
-        poly.use_smooth = False
+    """Disables smooth shading on every polygon of the object or hierarchy."""
+    for mesh_obj in iter_mesh_objects(obj):
+        if mesh_obj.data is None:
+            continue
+        for poly in mesh_obj.data.polygons:
+            poly.use_smooth = False
 
 
 def create_dl_material(name, rgba=DEFAULT_MATERIAL_RGBA):
@@ -76,7 +98,15 @@ def join_objects(objs, name):
 
 
 def _world_bbox(obj):
-    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    meshes = list(iter_mesh_objects(obj))
+    if not meshes:
+        raise ValueError(f"Object '{getattr(obj, 'name', obj)}' has no meshes")
+    corners = []
+    for mesh_obj in meshes:
+        corners.extend(
+            mesh_obj.matrix_world @ Vector(corner)
+            for corner in mesh_obj.bound_box
+        )
     min_v = Vector((
         min(c.x for c in corners),
         min(c.y for c in corners),
@@ -93,33 +123,72 @@ def _world_bbox(obj):
 def finalize_asset(obj):
     """Applies rotation/scale and shifts geometry so the base centre is at the
     origin: bbox XY centre at 0 and min Z at 0 (Blender Z-up). The exported
-    glTF (Y-up) therefore has its base at Y ~= 0 with origin at base centre."""
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
+    glTF (Y-up) therefore has its base at Y ~= 0 with origin at base centre.
+    Supports a single mesh or a root Empty with a mesh hierarchy (parts keep
+    their local pivot translations)."""
+    meshes = list(iter_mesh_objects(obj))
+    is_hierarchy = obj.type != 'MESH' or len(meshes) > 1
 
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if not is_hierarchy:
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        bpy.context.view_layer.update()
+
+        min_v, max_v = _world_bbox(obj)
+        obj.location.x += -((min_v.x + max_v.x) / 2.0)
+        obj.location.y += -((min_v.y + max_v.y) / 2.0)
+        obj.location.z += -min_v.z
+        bpy.context.view_layer.update()
+
+        bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+        bpy.context.view_layer.update()
+
+        min_v, max_v = _world_bbox(obj)
+        return {"min": tuple(min_v), "max": tuple(max_v)}
+
+    # Multi-object hierarchy: bake rotation/scale on each mesh while preserving
+    # local pivot locations, then shift direct children to centre at base 0.
+    for mesh_obj in meshes:
+        bpy.ops.object.select_all(action='DESELECT')
+        mesh_obj.select_set(True)
+        bpy.context.view_layer.objects.active = mesh_obj
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     bpy.context.view_layer.update()
 
     min_v, max_v = _world_bbox(obj)
-    obj.location.x += -((min_v.x + max_v.x) / 2.0)
-    obj.location.y += -((min_v.y + max_v.y) / 2.0)
-    obj.location.z += -min_v.z
-    bpy.context.view_layer.update()
+    dx = -((min_v.x + max_v.x) / 2.0)
+    dy = -((min_v.y + max_v.y) / 2.0)
+    dz = -min_v.z
 
-    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
-    bpy.context.view_layer.update()
+    if obj.type == 'MESH':
+        obj.location.x += dx
+        obj.location.y += dy
+        obj.location.z += dz
+    else:
+        for child in obj.children:
+            child.location.x += dx
+            child.location.y += dy
+            child.location.z += dz
 
+    bpy.context.view_layer.update()
     min_v, max_v = _world_bbox(obj)
     return {"min": tuple(min_v), "max": tuple(max_v)}
 
 
 def count_triangles(obj):
-    """Counts triangles in the object's mesh data."""
-    mesh = obj.data
-    if mesh is None:
-        return 0
-    return sum(max(len(poly.vertices) - 2, 0) for poly in mesh.polygons)
+    """Counts triangles in the mesh data of `obj` and all mesh descendants."""
+    triangles = 0
+    for mesh_obj in iter_mesh_objects(obj):
+        mesh = mesh_obj.data
+        if mesh is None:
+            continue
+        triangles += sum(
+            max(len(poly.vertices) - 2, 0) for poly in mesh.polygons
+        )
+    return triangles
 
 
 def check_budget(obj, cfg, filepath):
@@ -151,10 +220,11 @@ def check_budget(obj, cfg, filepath):
 
 
 def export_glb(obj, path):
-    """Exports only the given object to a binary .glb file."""
+    """Exports the given object (or its full hierarchy) to a binary .glb."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
+    for item in iter_hierarchy_objects(obj):
+        item.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
         filepath=path,
@@ -321,6 +391,11 @@ DL_MATERIAL_COLORS = {
     "DL_Sign": (0.85, 0.82, 0.74, 1.0),
     "DL_Mast": (0.24, 0.24, 0.24, 1.0),
     "DL_Grass": (0.17, 0.23, 0.13, 1.0),
+    "DL_Coat": (0.29, 0.26, 0.21, 1.0),
+    "DL_Trousers": (0.17, 0.18, 0.20, 1.0),
+    "DL_Skin": (0.72, 0.56, 0.43, 1.0),
+    "DL_Hair": (0.15, 0.12, 0.10, 1.0),
+    "DL_Shirt": (0.73, 0.70, 0.63, 1.0),
 }
 
 

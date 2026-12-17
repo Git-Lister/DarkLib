@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import RoomData from './RoomData.js';
 import { createFloor, createWall, createBookshelf } from './InteriorAssets.js';
+import { createPlayerMesh } from '../map/MapAssets.js';
+import { applyAestheticMaterials } from '../map/AestheticMaterials.js';
 import PlayerController from '../player/PlayerController.js';
 
 /**
@@ -38,9 +40,9 @@ export default class InteriorScene {
    * Initialise the interior scene: scene, tighter orthographic camera, dimmer
    * greener lighting, the entrance room, and the player controller.
    * @param {THREE.WebGLRenderer} renderer
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  init(renderer) {
+  async init(renderer) {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
@@ -67,13 +69,16 @@ export default class InteriorScene {
     this.roomRoot = new THREE.Group();
     this.scene.add(this.roomRoot);
 
+    const player = await createPlayerMesh();
+    applyAestheticMaterials(player, { outline: false });
     this.playerController = new PlayerController();
     this.playerController.init(
       this.scene,
       this.camera,
       renderer.domElement,
       this.eventBus,
-      this.gameState
+      this.gameState,
+      player
     );
     this.playerController.setMode('interior');
 
@@ -198,15 +203,39 @@ export default class InteriorScene {
     this._buildRoom(room);
     this.currentRoomId = roomId;
 
-    // Re-position the player at the room centre.
-    if (this.playerController && this.playerController.mesh) {
-      this.playerController.mesh.position.set(room.x, 0.5, room.z);
+    // Re-position the player at the room centre and configure movement.
+    if (this.playerController) {
+      this.playerController.setMode('interior');
+      this.playerController.setCurrentRoom(room);
+      this.playerController.setPosition(room.x, 0, room.z, 0);
+      this.playerController.setDoors(this.doorMeshes);
+      this.playerController.setInteractables(this.interactables);
+      this.playerController.setColliders(this._getRoomColliders(room));
     }
-    this.playerController.setCurrentRoom(room);
-    this.playerController.setDoors(this.doorMeshes);
-    this.playerController.setInteractables(this.interactables);
 
     this.gameState.setCurrentNodeId(roomId);
+  }
+
+  /**
+   * Simple interior blockers (terminal desk in the entrance room); room walls
+   * are enforced via PlayerController bounds derived from the room dimensions.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {Array<object>}
+   */
+  _getRoomColliders(room) {
+    const colliders = [];
+    if (room.id === 'entrance') {
+      const terminalX = room.x + 3.5;
+      const terminalZ = room.z + 3.5;
+      colliders.push({
+        type: 'box',
+        minX: terminalX - 0.8,
+        maxX: terminalX + 0.8,
+        minZ: terminalZ - 0.5,
+        maxZ: terminalZ + 0.5
+      });
+    }
+    return colliders;
   }
 
   /**

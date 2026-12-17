@@ -19,7 +19,12 @@ export const EXTERIOR_PALETTE = {
   kerb: 0x777672,
   tarmac: 0x2c2c2f,
   grass: 0x2b3b22,
-  outline: 0x111111
+  outline: 0x111111,
+  coat: 0x4b4336,
+  trousers: 0x2b2e33,
+  skin: 0xb88e6e,
+  hair: 0x261f1a,
+  shirt: 0xb9b3a0
 };
 
 /**
@@ -37,5 +42,10 @@ export const MATERIAL_NAME_TO_PALETTE_KEY = {
   DL_Entrance_Glass: 'entrance_glass',
   DL_Sign: 'sign',
   DL_Mast: 'mast',
-  DL_Grass: 'grass'
+  DL_Grass: 'grass',
+  DL_Coat: 'coat',
+  DL_Trousers: 'trousers',
+  DL_Skin: 'skin',
+  DL_Hair: 'hair',
+  DL_Shirt: 'shirt'
 };

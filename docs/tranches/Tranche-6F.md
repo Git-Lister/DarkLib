@@ -1,5 +1,6 @@
 # TRANCHE 6F — Interior Set Sculpting & Institutional Atmosphere
 
+> Sequencing note: implemented after 6G (player/movement overhaul), before 6E.
 > **STATUS: PLACEHOLDER** — scope subject to refinement after preceding tranches land.
 
 ## Goal

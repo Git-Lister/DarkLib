@@ -1,5 +1,6 @@
 # TRANCHE 6E — Instancing, Merged Geometry, LODs & Mobile Performance Budgets
 
+> Sequencing note: deferred until after 6F (interiors) and 7 (content), when repeated geometry justifies instancing/LODs.
 > **STATUS: PLACEHOLDER** — scope subject to refinement after preceding tranches land.
 
 ## Goal

@@ -8,6 +8,7 @@ import {
   createSignpostMesh,
   createSignBoardMesh,
   createViaductMesh,
+  createPlayerMesh,
   disposeObject,
   OUTLINE_ASSET_PATHS
 } from './MapAssets.js';
@@ -38,6 +39,106 @@ const MOONLIGHT_INTENSITY = 0.72;
 // crossing over Oxford Road at roughly x=24.4, z=-2.7.
 const VIADUCT_POSITION = { x: 0, z: -11.5 };
 const VIADUCT_HEADING = -Math.atan2(18, 60);
+// Local pier X positions mirror tools/generators/viaduct.py (skip Oxford Rd).
+const VIADUCT_PIERS = [-29.5, -22.0, -14.5, -7.0, 0.5, 8.0, 15.5, 22.5, 30.8];
+
+// Free-roam map bounds and fixed prop placements (also used for colliders).
+const PLAYER_BOUNDS = { minX: -31, maxX: 31, minZ: -23, maxZ: 27, margin: 0.4 };
+const PLAYER_START = { x: 0, z: 10.5 };
+const DEAD_TREE_POSITION = { x: -13, z: -4.2 };
+const LAMP_POSITIONS = [
+  { x: -9.5, z: 8.5 },
+  { x: 9.8, z: 8.5 },
+  { x: -9.5, z: -8.5 },
+  { x: 18, z: -9.5 }
+];
+const SIGNPOST_POSITIONS = [
+  { x: -10.5, z: 9.8 },
+  { x: 12.5, z: 15.5 }
+];
+const GENERIC_NODE_HALF_W = 3.5;
+const GENERIC_NODE_HALF_D = 2.5;
+
+function buildMapColliders() {
+  const colliders = [
+    // Library core + split front colliders leaving the x[-3,3] portal gap.
+    { type: 'box', minX: -7.5, maxX: 7.5, minZ: -6.5, maxZ: 4.5 },
+    { type: 'box', minX: -7.5, maxX: -3.0, minZ: 4.5, maxZ: 6.8 },
+    { type: 'box', minX: 3.0, maxX: 7.5, minZ: 4.5, maxZ: 6.8 },
+    // Sign board in front of the entrance.
+    { type: 'box', minX: -2.5, maxX: 2.5, minZ: 8.85, maxZ: 9.15 },
+    // Dead tree, lamps and signposts.
+    { type: 'circle', x: DEAD_TREE_POSITION.x, z: DEAD_TREE_POSITION.z, r: 1.0 }
+  ];
+
+  for (const node of MAP_NODES) {
+    if (node.id === 'library') continue;
+    colliders.push({
+      type: 'box',
+      minX: node.x - GENERIC_NODE_HALF_W,
+      maxX: node.x + GENERIC_NODE_HALF_W,
+      minZ: node.z - GENERIC_NODE_HALF_D,
+      maxZ: node.z + GENERIC_NODE_HALF_D
+    });
+  }
+
+  const cos = Math.cos(VIADUCT_HEADING);
+  const sin = Math.sin(VIADUCT_HEADING);
+  for (const localX of VIADUCT_PIERS) {
+    const x = VIADUCT_POSITION.x + localX * cos;
+    const z = VIADUCT_POSITION.z - localX * sin;
+    colliders.push({
+      type: 'box',
+      minX: x - 0.6,
+      maxX: x + 0.6,
+      minZ: z - 0.6,
+      maxZ: z + 0.6
+    });
+  }
+
+  for (const pos of LAMP_POSITIONS) {
+    colliders.push({ type: 'circle', x: pos.x, z: pos.z, r: 0.3 });
+  }
+  for (const pos of SIGNPOST_POSITIONS) {
+    colliders.push({ type: 'circle', x: pos.x, z: pos.z, r: 0.25 });
+  }
+
+  return colliders;
+}
+
+function buildArrivalZones() {
+  const zones = [
+    {
+      nodeId: 'library',
+      minX: -3,
+      maxX: 3,
+      minZ: 5.8,
+      maxZ: 7.6,
+      resetBox: { minX: -4.5, maxX: 4.5, minZ: 4.3, maxZ: 9.1 }
+    }
+  ];
+
+  for (const node of MAP_NODES) {
+    if (node.id === 'library') continue;
+    const triggerPad = 1.2;
+    const resetPad = 2.5;
+    zones.push({
+      nodeId: node.id,
+      minX: node.x - GENERIC_NODE_HALF_W - triggerPad,
+      maxX: node.x + GENERIC_NODE_HALF_W + triggerPad,
+      minZ: node.z - GENERIC_NODE_HALF_D - triggerPad,
+      maxZ: node.z + GENERIC_NODE_HALF_D + triggerPad,
+      resetBox: {
+        minX: node.x - GENERIC_NODE_HALF_W - resetPad,
+        maxX: node.x + GENERIC_NODE_HALF_W + resetPad,
+        minZ: node.z - GENERIC_NODE_HALF_D - resetPad,
+        maxZ: node.z + GENERIC_NODE_HALF_D + resetPad
+      }
+    });
+  }
+
+  return zones;
+}
 
 /**
  * MapScene renders the fixed 3/4 orthographic model-village campus: baseboard,
@@ -67,9 +168,10 @@ export default class MapScene {
    * exterior props, signage text, trees, and player controller. Loads .glb
    * assets asynchronously and applies the toon aesthetic palette.
    * @param {THREE.WebGLRenderer} renderer
+   * @param {{playerStart?: {x:number,z:number}}} [options]
    * @returns {Promise<void>}
    */
-  async init(renderer) {
+  async init(renderer, options = {}) {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
@@ -129,7 +231,7 @@ export default class MapScene {
     // lawn clear of the expanded library footprint, roads and viaduct.
     const deadTree = await createDeadTreeMesh();
     applyAestheticMaterials(deadTree, { outline: false });
-    deadTree.position.set(-13, 0, -4.2);
+    deadTree.position.set(DEAD_TREE_POSITION.x, 0, DEAD_TREE_POSITION.z);
     deadTree.rotation.y = 0.7;
     deadTree.scale.setScalar(1.8);
     this.scene.add(deadTree);
@@ -148,13 +250,7 @@ export default class MapScene {
     this.scene.add(createStreetSignMesh('MANCUNIAN WAY', 17, -1.3));
 
     // Lamp posts around the library / visible path lines.
-    const lampPositions = [
-      { x: -9.5, z: 8.5 },
-      { x: 9.8, z: 8.5 },
-      { x: -9.5, z: -8.5 },
-      { x: 18, z: -9.5 }
-    ];
-    for (const pos of lampPositions) {
+    for (const pos of LAMP_POSITIONS) {
       const lamp = await createLampPostMesh();
       applyAestheticMaterials(lamp, { outline: false });
       lamp.position.set(pos.x, 0, pos.z);
@@ -162,11 +258,7 @@ export default class MapScene {
     }
 
     // Directional signposts near the library-to-neighbour junctions.
-    const signpostPositions = [
-      { x: -10.5, z: 9.8 },
-      { x: 12.5, z: 15.5 }
-    ];
-    for (const pos of signpostPositions) {
+    for (const pos of SIGNPOST_POSITIONS) {
       const signpost = await createSignpostMesh();
       applyAestheticMaterials(signpost, { outline: false });
       signpost.position.set(pos.x, 0, pos.z);
@@ -190,15 +282,24 @@ export default class MapScene {
       this.scene.add(tree);
     }
 
-    // Player controller.
+    // Sculpted multi-part player character + free-roam controller.
+    const player = await createPlayerMesh();
+    applyAestheticMaterials(player, { outline: false });
     this.playerController = new PlayerController();
     this.playerController.init(
       this.scene,
       this.camera,
       renderer.domElement,
       this.eventBus,
-      this.gameState
+      this.gameState,
+      player
     );
+    this.playerController.setMode('map');
+    this.playerController.setBounds(PLAYER_BOUNDS);
+    this.playerController.setColliders(buildMapColliders());
+    this.playerController.setArrivalZones(buildArrivalZones());
+    const start = options.playerStart || PLAYER_START;
+    this.playerController.setPosition(start.x, 0, start.z, Math.PI);
   }
 
   /**

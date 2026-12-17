@@ -77,6 +77,22 @@ export async function createViaductMesh() {
 }
 
 /**
+ * Creates a fresh clone of the multi-part player.glb hierarchy, preserving
+ * named rig nodes (Player_Body, Player_Head, Player_ArmL/R, Player_LegL/R)
+ * and their pivot translations for procedural walk animation.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createPlayerMesh() {
+  const scene = await loadAsset('/assets/blender/player.glb');
+  const sourceRoot = scene.getObjectByName('Player') || scene;
+  const clonedRoot = sourceRoot.clone(true);
+  const group = new THREE.Group();
+  group.name = 'Player';
+  group.add(clonedRoot);
+  return group;
+}
+
+/**
  * Creates a building mesh. When `assetPath` is provided, loads that .glb;
  * otherwise loads the generic campus building. A toon-shaded BoxGeometry is
  * kept only as a last-resort catch fallback if the asset cannot be loaded.
