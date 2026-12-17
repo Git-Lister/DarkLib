@@ -1,0 +1,5 @@
+[33m92f2065[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m "Blender files created via pipeline"
+[33m1ce38df[m "change to generate_asset.js for Blender linking"
+[33m30565b6[m "prep for blender integration for asset creation"
+[33me50060c[m docs: tranche 6A.1 spec with provided generation scripts"
+[33m8fcbb1d[m docs: tranche 6A spec"

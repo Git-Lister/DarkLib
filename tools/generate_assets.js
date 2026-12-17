@@ -11,53 +11,61 @@ const outputDir = path.join(projectRoot, 'public', 'assets', 'blender');
 const pythonScript = path.join(__dirname, 'generate_assets.py');
 
 let blenderCmd = 'blender';
-let blenderIsWindowsExe = false;
+let usingWindowsBlender = false;
 
 if (process.platform === 'win32' || process.env.WSL_DISTRO_NAME) {
-    // Look for the portable Blender in common user-writable locations
-    const possiblePaths = [
-        '/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe',
-        '/mnt/c/Users/55124152/BlenderPortable/blender.exe',
-        '/mnt/d/BlenderPortable/blender.exe',
-        '/mnt/c/Users/55124152/Downloads/blender-4.2.1-windows-x64/blender.exe',
-        // Fallback to standard installer paths just in case
-        '/mnt/c/Program Files/Blender Foundation/Blender 4.5/blender.exe',
-        '/mnt/c/Program Files/Blender Foundation/Blender 4.2/blender.exe'
-    ];
+    const isWsl = Boolean(process.env.WSL_DISTRO_NAME);
 
-    let found = false;
+    const possiblePaths = isWsl
+        ? [
+            '/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe',
+            '/mnt/c/Users/55124152/BlenderPortable/blender.exe',
+            '/mnt/d/BlenderPortable/blender.exe',
+            '/mnt/c/Users/55124152/Downloads/blender-4.2.1-windows-x64/blender.exe',
+            '/mnt/c/Program Files/Blender Foundation/Blender 4.5/blender.exe',
+            '/mnt/c/Program Files/Blender Foundation/Blender 4.2/blender.exe'
+        ]
+        : [
+            'C:\\Users\\55124152\\Blender-portable\\blender-5.3.0-windows-x64\\blender.exe',
+            'C:\\Users\\55124152\\BlenderPortable\\blender.exe',
+            'D:\\BlenderPortable\\blender.exe',
+            'C:\\Users\\55124152\\Downloads\\blender-4.2.1-windows-x64\\blender.exe',
+            'C:\\Program Files\\Blender Foundation\\Blender 4.5\\blender.exe',
+            'C:\\Program Files\\Blender Foundation\\Blender 4.2\\blender.exe'
+        ];
+
     for (const p of possiblePaths) {
         if (fs.existsSync(p)) {
             blenderCmd = `"${p}"`;
-            found = true;
-            blenderIsWindowsExe = p.endsWith('.exe');
+            usingWindowsBlender = p.toLowerCase().endsWith('.exe');
             break;
         }
     }
 
-    if (!found) {
-        console.warn("⚠️ Could not find a portable Blender.exe automatically. Please check the path in the script.");
+    if (!usingWindowsBlender) {
+        console.warn('⚠️ Could not find a portable Blender.exe automatically. Falling back to "blender".');
     }
 }
 
-// Windows Blender can't resolve absolute WSL Linux paths (/home/...).
-// Relative paths work via WSL interop cwd. On native Windows, absolute paths work fine.
-const scriptArg = blenderIsWindowsExe
+// Windows Blender cannot resolve absolute WSL paths like /home/...
+// Relative paths work through WSL interop with cwd set to the project root.
+const scriptArg = usingWindowsBlender
     ? path.relative(projectRoot, pythonScript)
     : `"${pythonScript}"`;
 
-const outputArg = blenderIsWindowsExe
+const outputArg = usingWindowsBlender
     ? path.relative(projectRoot, outputDir)
     : `"${outputDir}"`;
 
-const command = `${blenderCmd} -b --python-exit-code 1 -P "${scriptArg}" -- "${outputArg}"`;
+// --factory-startup prevents user add-ons (including Blender MCP Ultra)
+// from auto-starting their WebSocket server on port 9876 during batch runs.
+const command = `${blenderCmd} -b --factory-startup --python-exit-code 1 -P "${scriptArg}" -- "${outputArg}"`;
 
 console.log(`Executing: ${command}\n`);
 
 try {
     execSync(command, { stdio: 'inherit', cwd: projectRoot });
 
-    // Sanity-check that outputs were actually created
     const expectedFiles = ['tree.glb', 'library.glb'];
     const missing = expectedFiles.filter(
         (f) => !fs.existsSync(path.join(outputDir, f))
