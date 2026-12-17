@@ -265,7 +265,8 @@ const SIX_D1_CONTRACTS = [
   { id: 'dead_tree', node: 'DeadTree', materials: ['DL_Trunk'] },
   { id: 'lamp_post', node: 'LampPost', materials: ['DL_Mast', 'DL_Window_Lit'] },
   { id: 'signpost', node: 'Signpost', materials: ['DL_Mast', 'DL_Sign'] },
-  { id: 'sign_board', node: 'SignBoard', materials: ['DL_Sign', 'DL_Mast'] }
+  { id: 'sign_board', node: 'SignBoard', materials: ['DL_Sign', 'DL_Mast'] },
+  { id: 'viaduct', node: 'Viaduct', materials: ['DL_Concrete', 'DL_Roof'] }
 ];
 
 describe('Tranche 6D.1 GLB contracts', () => {

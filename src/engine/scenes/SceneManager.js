@@ -100,7 +100,7 @@ export default class SceneManager {
     this.resize();
     this.updateCamera();
     if (this.activeCamera && this.activeCamera.isOrthographicCamera) {
-      const d = 30;
+      const d = this.activeCamera.userData.halfHeight ?? 30;
       const aspect = this.canvas.clientWidth / this.canvas.clientHeight;
       this.activeCamera.left = -d * aspect;
       this.activeCamera.right = d * aspect;

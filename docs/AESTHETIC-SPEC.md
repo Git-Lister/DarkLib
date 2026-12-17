@@ -8,7 +8,7 @@ This document is binding for all visual and technical rendering decisions. DarkL
 - Materials: `MeshToonMaterial` with a 3-step gradient map, or `MeshLambertMaterial` with `flatShading: true`. Do not use `MeshStandardMaterial` unless explicitly approved.
 - Lighting: one directional light + low ambient. Interior: 2–4 point lights with muted green-yellow tint. No real-time shadows on mobile initially. Bake simple AO into vertex colours or textures if needed.
 - Outline: inverted-hull outline on key buildings and props only. Use a back-side material scaled ~1.02. Do not outline every object.
-- Camera: `OrthographicCamera`, tilted 15–20 degrees from top-down. Interior uses the same orthographic 3/4 view for consistency.
+- Camera: `OrthographicCamera`, Fixed orthographic 3/4 view at 30–35° elevation above ground (55–60° down from horizontal), optional 15–20° yaw; no free orbit. The camera is chosen for set composition, not map overview. Interior uses the same orthographic 3/4 view for consistency.
 
 ## Palette
 - Exterior night: cold blue-grey sky, muted brown/grey concrete, nicotine-yellow lit windows.

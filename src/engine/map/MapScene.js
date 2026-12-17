@@ -7,26 +7,43 @@ import {
   createLampPostMesh,
   createSignpostMesh,
   createSignBoardMesh,
-  createGroundMesh,
+  createViaductMesh,
   disposeObject,
   OUTLINE_ASSET_PATHS
 } from './MapAssets.js';
 import { EXTERIOR_PALETTE } from './AestheticPalette.js';
 import { applyAestheticMaterials } from './AestheticMaterials.js';
+import { createMapCamera } from './CameraRig.js';
+import { createCampusBaseboard } from './CampusGround.js';
+import {
+  createSignBoardLabel,
+  createLibraryPlateLabel,
+  createStreetSignMesh
+} from './Signage.js';
 import PlayerController from '../player/PlayerController.js';
 
 const LIBRARY_ASSET_PATH = '/assets/blender/library.glb';
 const GENERIC_BUILDING_ASSET_PATH = '/assets/blender/building_generic.glb';
 
-// Cold blue-grey night backdrop and a tighter orthographic frustum so the
-// campus set fills the viewport instead of reading as a tiny cluster.
+// Cold blue-grey night backdrop and moonlit/cold ambient lighting. No
+// real-time shadows or post-processing; lit windows stay emissive via the
+// toon material contract.
 const NIGHT_BACKGROUND_COLOR = 0x1c2328;
-const CAMERA_HALF_HEIGHT = 18;
+const AMBIENT_COLOR = 0x7d92a8;
+const AMBIENT_INTENSITY = 0.32;
+const MOONLIGHT_COLOR = 0xa9c4dd;
+const MOONLIGHT_INTENSITY = 0.72;
+
+// Viaduct local +X runs top-left to right-middle across the baseboard,
+// crossing over Oxford Road at roughly x=24.4, z=-2.7.
+const VIADUCT_POSITION = { x: 0, z: -11.5 };
+const VIADUCT_HEADING = -Math.atan2(18, 60);
 
 /**
- * MapScene renders the flat orthographic campus map: ground, building models
- * at node coordinates, exterior props (dead tree, lamps, signposts, sign
- * board), scattered trees, and the player character.
+ * MapScene renders the fixed 3/4 orthographic model-village campus: baseboard,
+ * roads, viaduct, building models at node coordinates, exterior props (dead
+ * tree, lamps, signposts, sign board with CanvasTexture text), scattered trees,
+ * night lighting, and the player character.
  */
 export default class MapScene {
   constructor(eventBus, gameState) {
@@ -45,10 +62,10 @@ export default class MapScene {
   }
 
   /**
-   * Initialise the map scene: scene, orthographic camera (tilted 15-20 deg
-   * from top-down), lights, ground, buildings, exterior props, trees, and
-   * player controller. Loads .glb assets asynchronously and applies the toon
-   * aesthetic palette.
+   * Initialise the map scene: night scene, fixed orthographic 3/4 camera,
+   * cold ambient + directional moonlight, baseboard/roads, viaduct, buildings,
+   * exterior props, signage text, trees, and player controller. Loads .glb
+   * assets asynchronously and applies the toon aesthetic palette.
    * @param {THREE.WebGLRenderer} renderer
    * @returns {Promise<void>}
    */
@@ -58,32 +75,34 @@ export default class MapScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(NIGHT_BACKGROUND_COLOR);
 
-    // Orthographic camera, tilted 15-20 degrees from top-down.
-    const d = CAMERA_HALF_HEIGHT;
-    const aspect = renderer.domElement.clientWidth / renderer.domElement.clientHeight || 1;
-    this.camera = new THREE.OrthographicCamera(
-      -d * aspect,
-      d * aspect,
-      d,
-      -d,
-      0.1,
-      100
-    );
-    this.camera.position.set(0, 16, 6);
-    this.camera.lookAt(0, 0, 0);
+    const aspect =
+      renderer.domElement.clientWidth / renderer.domElement.clientHeight || 1;
+    this.camera = createMapCamera(aspect);
 
-    // Lights: one directional + low ambient.
-    const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    // Night lighting: cold blue-grey ambient + one directional moonlight.
+    const ambient = new THREE.AmbientLight(AMBIENT_COLOR, AMBIENT_INTENSITY);
     this.scene.add(ambient);
 
-    const directional = new THREE.DirectionalLight(0xffffff, 0.75);
-    directional.position.set(10, 20, 10);
-    directional.castShadow = false;
-    this.scene.add(directional);
+    const moonlight = new THREE.DirectionalLight(
+      MOONLIGHT_COLOR,
+      MOONLIGHT_INTENSITY
+    );
+    moonlight.position.set(-14, 24, 12);
+    moonlight.castShadow = false;
+    this.scene.add(moonlight);
 
-    // Ground plane.
-    const ground = createGroundMesh();
-    this.scene.add(ground);
+    // Model-village baseboard plinth with tarmac, grass verges, Oxford Road,
+    // Chester Street, kerbs and lane markings.
+    const baseboard = createCampusBaseboard();
+    this.scene.add(baseboard);
+
+    // Elevated Mancunian Way viaduct running top-left to right-middle and
+    // crossing over Oxford Road (toon only, background structure).
+    const viaduct = await createViaductMesh();
+    applyAestheticMaterials(viaduct, { outline: false });
+    viaduct.position.set(VIADUCT_POSITION.x, 0, VIADUCT_POSITION.z);
+    viaduct.rotation.y = VIADUCT_HEADING;
+    this.scene.add(viaduct);
 
     // Buildings at node coordinates. The library node uses the hero
     // library.glb (toon + outline); other nodes use building_generic.glb
@@ -100,29 +119,40 @@ export default class MapScene {
         outline: OUTLINE_ASSET_PATHS.has(assetPath)
       });
       building.position.set(node.x, 0, node.z);
+      if (node.id === 'library') {
+        building.add(createLibraryPlateLabel());
+      }
       this.scene.add(building);
     }
 
-    // Gnarled dead tree as the hero prop beside the library.
+    // Gnarled dead tree as the hero prop beside the library, on the back-left
+    // lawn clear of the expanded library footprint, roads and viaduct.
     const deadTree = await createDeadTreeMesh();
     applyAestheticMaterials(deadTree, { outline: false });
-    deadTree.position.set(8.5, 0, 0.5);
+    deadTree.position.set(-13, 0, -4.2);
     deadTree.rotation.y = 0.7;
     deadTree.scale.setScalar(1.8);
     this.scene.add(deadTree);
 
-    // Large blank sign board in front of the library entrance (+Z facade).
+    // Large sign board in front of the library entrance (+Z facade) with its
+    // CanvasTexture title facing the fixed camera.
     const signBoard = await createSignBoardMesh();
     applyAestheticMaterials(signBoard, { outline: false });
+    signBoard.add(createSignBoardLabel());
     signBoard.position.set(0, 0, 9);
     this.scene.add(signBoard);
 
+    // Street-name signs beside the roads, facing the fixed camera (+Z).
+    this.scene.add(createStreetSignMesh('OXFORD ROAD', -8, 21.4));
+    this.scene.add(createStreetSignMesh('CHESTER STREET', -15, 9.8));
+    this.scene.add(createStreetSignMesh('MANCUNIAN WAY', 17, -1.3));
+
     // Lamp posts around the library / visible path lines.
     const lampPositions = [
-      { x: -7, z: 7 },
-      { x: 7, z: 7 },
-      { x: -7, z: -7 },
-      { x: 7, z: -7 }
+      { x: -9.5, z: 8.5 },
+      { x: 9.8, z: 8.5 },
+      { x: -9.5, z: -8.5 },
+      { x: 18, z: -9.5 }
     ];
     for (const pos of lampPositions) {
       const lamp = await createLampPostMesh();
@@ -131,10 +161,10 @@ export default class MapScene {
       this.scene.add(lamp);
     }
 
-    // Signposts near the junctions between the library and its neighbours.
+    // Directional signposts near the library-to-neighbour junctions.
     const signpostPositions = [
-      { x: -6.5, z: 5.5 },
-      { x: 6.5, z: -5.5 }
+      { x: -10.5, z: 9.8 },
+      { x: 12.5, z: 15.5 }
     ];
     for (const pos of signpostPositions) {
       const signpost = await createSignpostMesh();
@@ -143,13 +173,14 @@ export default class MapScene {
       this.scene.add(signpost);
     }
 
-    // Scatter a few trees (loaded from tree.glb). Toon-shaded only — no outline.
+    // Scatter a few trees (loaded from tree.glb), placed on grass verges.
+    // Toon-shaded only — no outline.
     const treePositions = [
-      { x: -14, z: -8 },
-      { x: 14, z: -12 },
-      { x: -8, z: 14 },
-      { x: 20, z: 6 },
-      { x: 0, z: -18 }
+      { x: -17, z: -8 },
+      { x: -24, z: 5.5 },
+      { x: -8, z: 15.3 },
+      { x: 27.5, z: 18.5 },
+      { x: 24, z: -17 }
     ];
     for (const pos of treePositions) {
       const tree = await createTreeMesh();
@@ -182,7 +213,8 @@ export default class MapScene {
   }
 
   /**
-   * Dispose of all geometries, materials, and remove children from the scene.
+   * Dispose of all geometries, materials, CanvasTextures and remove children
+   * from the scene.
    * @returns {void}
    */
   dispose() {

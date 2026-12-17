@@ -1150,3 +1150,178 @@ Result: PASS — all 63 tests pass (all pre-existing tests, with library contrac
 
 ### Mobile
 No mobile-specific changes in Tranche 6D.3.
+
+# CHANGESET — Tranche 6D.4
+
+## Files Created
+
+- `src/engine/map/CameraRig.js` — fixed 6D.4 map camera contract and pure helpers: `MAP_CAMERA_HALF_HEIGHT = 22`, elevation 32° above ground, yaw 0°, distance 60, target `(0, 1.5, 2)`, near/far `0.1/400`, `computeMapCameraPosition()`, `createMapCamera(aspect)`, and `resizeMapCameraFrustum()`. Stores `userData.halfHeight` and `userData.isFixedMapCamera` for resize handling.
+- `src/engine/map/CampusGround.js` — model-village baseboard `BASEBOARD` plinth (`64 × 52`, concrete edge `0.6` rim, `1.8` plinth height) with tarmac top at `y = 0`, grass verges, Oxford Road along `z = 18 - 0.85x` (diagonal front-left to upper-right), Chester Street along `z = 12.2` on the library's `+Z` entrance side, per-side trimmed kerbs at the junction mouth, and cheap dashed centre-line markings.
+- `src/engine/map/Signage.js` — CanvasTexture-only signage planes with institutional bold `Courier New`/monospace lettering on cream `#d8d2bd` plates: `createSignTextTexture()`, `createSignBoardLabel()` (`JOHN DALTON` / `LIBRARY`, 1024×512), `createLibraryPlateLabel()` (`LIBRARY`, 1024×256), and `createStreetSignMesh()` (post + plate + label; `OXFORD ROAD`, `CHESTER STREET`, `MANCUNIAN WAY`). Materials are double-sided `MeshBasicMaterial` with sRGB linear-filtered CanvasTextures and `toneMapped: false`.
+- `tools/generators/viaduct.py` — Blender generator for the elevated Mancunian Way viaduct (`Viaduct` node, joined mesh, flat shaded, `DL_Concrete` + `DL_Roof`): 63 m deck, dark underside soffit, edge parapets, nine brutalist piers and cap beams skipping the Oxford Road crossing.
+- `public/assets/blender/viaduct.glb` — generated viaduct asset (264 tris, 20.0 KB; manifest budget 400 tris / 100 KB).
+- `public/assets/blender/previews/viaduct.png` — generated viaduct preview (preview index row added).
+- `test/CameraRig.test.js` — pure camera config tests (elevation in 30–35°, complementary 55–60° from top-down, yaw 0°, half-height 22–24, near/far, target, computed/camera position, orthographic frustum and metadata).
+
+## Files Modified
+
+- `src/engine/map/MapScene.js` — replaced the flat brown ground and high camera with `createCampusBaseboard()`, `createMapCamera(aspect)`, cold blue-grey night lighting (`AmbientLight 0x7d92a8 @ 0.32` + `DirectionalLight 0xa9c4dd @ 0.72`, `castShadow = false`), `viaduct.glb` at `(0, 0, -11.5)` rotated `-atan2(18, 60)`, CanvasTexture sign board/entrance-plate/street-sign labels, and refreshed prop placements (dead tree to back-left lawn `(-13, 0, -4.2)`, lamps, signposts, trees) clear of the expanded library and roads. Removed `createGroundMesh` usage; kept background `0x1c2328` and existing `window_lit` emissive contract.
+- `src/engine/map/MapAssets.js` — added `createViaductMesh()` loading `/assets/blender/viaduct.glb`; removed unused `createGroundMesh()`; updated `disposeObject()` to dispose `CanvasTexture` maps (and material/geometry) recursively during scene teardown.
+- `src/engine/scenes/SceneManager.js` — `onResize()` now preserves `activeCamera.userData.halfHeight ?? 30` instead of forcing half-height 30, so the map camera keeps its fixed 22 half-height on resize.
+- `src/engine/map/MapData.js` — node positions adjusted for composition clearance after the 6D.3 hero library footprint and 6D.4 roads: `john-dalton (-12, 5)`, `arts-humanities (11.5, -1.5)`, `all-saints-park (22, 13)`, `library (0, 0)` unchanged. IDs and graph edges unchanged.
+- `src/engine/map/Signage.js` — library entrance label plane sized `3.8 × 0.54` to fit the `4.2 × 0.6` sign plate above the portal.
+- `tools/asset_manifest.json` — added `viaduct` asset entry (`viaduct.glb`, `generators.viaduct:build_viaduct`, category `landmark`, budget 400 tris / 100 KB, materials `DL_Concrete`, `DL_Roof`); updated `sign_board` description to record that text arrives as a 6D.4 CanvasTexture plane.
+- `test/GlbContract.test.js` — added `viaduct` to `SIX_D1_CONTRACTS` (`Viaduct` node; exact materials `DL_Concrete`, `DL_Roof`; budget; base-origin check).
+- `public/assets/blender/previews/index.html` — regenerated preview index includes the viaduct row.
+- `docs/AESTHETIC-SPEC.md` — camera line amended to the fixed orthographic 3/4 view wording (30–35° elevation above ground, optional 15–20° yaw, no free orbit).
+- `docs/tranches/Tranche-6D.4.md` — overwritten with the full 6D.4 tranche specification (camera amendment, baseboard/ground, roads, viaduct, night lighting, signage text, tests/verification, out-of-scope).
+
+## Assumptions
+
+- The 6D.4 camera spec text gives both “30–35° elevation above ground” and “55–60° down from horizontal” (or “55–60° down from horizontal” as an equivalent). These are complementary only if the second is read from straight-down/vertical. This tranche implements the primary lower 3/4 framing: **32° elevation above ground** (58° down from straight-down), yaw 0°, orthographic half-height 22, target `(0, 1.5, 2)`, fixed camera with no orbit/runtime rotation. The ambiguity is recorded here and in the Aesthetic Spec amendment; the pure camera test asserts both the 30–35° elevation range and its 55–60° complement from top-down.
+- Baseboard is `64 × 52` centred at `(0, 2)` with a `0.6` inset concrete rim and `1.8` plinth depth; `y = 0` remains the tarmac top so existing `.glb` assets (base-centre at `y = 0`) and the player raycast plane at `y = 0` stay compatible.
+- Baseboard objects use `MeshToonMaterial` through `createToonMaterial()`/palette keys (no PBR/Standard/Physical), and no real-time shadows/post-processing are enabled.
+- Oxford Road geometry follows `z = 18 - 0.85x` clipped inside the tarmac top; Chester Street runs at `z = 12.2` from `x = -27` to `x = 8.0` ending inside the Oxford Road junction. Kerbs are trimmed per side with explicit `[t0, t1]` length ranges so the junction mouth is open and no kerb crosses the asphalt.
+- The viaduct is a reusable GLB asset with one joined `Viaduct` mesh and base-centre origin; placed and rotated in `MapScene` so its local `+X` runs top-left to right-middle and crosses over Oxford Road near `(24.4, -2.7)`. Piers skip the road crossing; a pier sits just beyond it on the right.
+- Signage text remains 2D CanvasTexture planes (never geometry text), with double-sided basic materials facing the fixed `+Z` camera; `disposeObject()` releases the generated CanvasTextures on teardown.
+- Map node and prop positions are layout data for composition only; no node IDs, edges, pathfinding logic, or currency/puzzle logic changed. The prior 6D.3 dead-tree position on the library's `+X` side was moved to the back-left lawn because the library's expanded 15×13 footprint, the new roads/viaduct, and the 1.8× dead-tree branch reach made the old spot overlap the library wall.
+- Generated preview PNGs for unchanged assets were not committed in this tranche (only the new `viaduct.png` and updated preview `index.html`), since existing `.glb` outputs were unchanged.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+
+- **Camera amendment (explicit 6D.4 amendment):** `docs/AESTHETIC-SPEC.md` camera line replaced `OrthographicCamera, tilted 15–20 degrees from top-down.` with the fixed orthographic 3/4 view at 30–35° elevation above ground (55–60° down from horizontal), optional 15–20° yaw, no free orbit. Implemented as a lower fixed 3/4 camera (`CameraRig.js`: 32° elevation, 0° yaw, half-height 22) instead of the previous high top-down framing; this is a deliberate 6D.4 spec amendment, not an accidental regression.
+- **Resize behavior fix:** `SceneManager.onResize()` previously forced every active orthographic camera to half-height 30, which would overwrite the fixed map camera’s half-height 22; it now preserves `userData.halfHeight` (default 30 for existing interior/non-map cameras).
+- **Environment composition/placements:** Removed the huge brown `createGroundMesh()` plane and replaced it with the plinth/road/verge baseboard. Relocated `MapData` nodes (`john-dalton`, `arts-humanities`, `all-saints-park`) and exterior props/lamps/signposts/street signs/trees to clear the expanded library, road corridors, and viaduct footprint. Dead tree moved from the library’s `+X` side to the back-left lawn.
+- **Viaduct asset:** Added `viaduct.glb` as a reusable background asset with a manifest entry and GLB contract coverage; it stays well under the hero-library budget (264 tris / 20 KB vs 400 tris / 100 KB).
+- **Out-of-scope guards:** No instancing/LODs (6E), no interiors (6F), no post-processing/film grain/VHS (8), no audio (9), no rebuild of 6D.3 window geometry, no `npm run dev` execution.
+
+## Questions / Uncertainties
+
+- None blocking. The camera-angle wording ambiguity is resolved in favour of the lower 30–35° elevation 3/4 view (32° implemented) as documented above; if the intended reading was the literal 55–60° below horizontal, the camera constants in `CameraRig.js` and the amended spec line would need one final clarification.
+- Visual confirmation remains the user's manual gate (`npm run dev` was intentionally not run by the agent); preview assets are available at `public/assets/blender/previews/index.html` and the new `viaduct.png`.
+
+## Testing Notes
+
+### Asset generation
+`npm run generate-assets` — verbatim output:
+```
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Loaded manifest v1 with 8 asset(s)
+Building asset 'tree' via generators.tree:build_tree ...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+12:27:03 | INFO: Starting glTF 2.0 export
+12:27:03 | INFO: Extracting primitive: Tree
+12:27:03 | INFO: Primitives created: 2
+12:27:03 | INFO: Finished glTF 2.0 export in 0.02082538604736328 s
+00:03.125  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\tree.png'
+
+Asset 'tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb (30 tris, 4.0 KB)
+Building asset 'library' via generators.library:build_library ...
+12:27:06 | INFO: Starting glTF 2.0 export
+12:27:06 | INFO: Extracting primitive: Library
+12:27:06 | INFO: Primitives created: 9
+12:27:06 | INFO: Finished glTF 2.0 export in 0.025612592697143555 s
+00:04.594  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\library.png'
+
+Asset 'library' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb (2652 tris, 188.0 KB)
+Building asset 'building_generic' via generators.building_generic:build_generic ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: BuildingGeneric
+12:27:07 | INFO: Primitives created: 4
+12:27:07 | INFO: Finished glTF 2.0 export in 0.01262664794921875 s
+00:04.844  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\building_generic.png'
+
+Asset 'building_generic' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\building_generic.glb (840 tris, 61.1 KB)
+Building asset 'dead_tree' via generators.dead_tree:build_dead_tree ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: DeadTree
+12:27:07 | INFO: Primitives created: 1
+12:27:07 | INFO: Finished glTF 2.0 export in 0.008507013320922852 s
+00:04.985  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\dead_tree.png'
+
+Asset 'dead_tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\dead_tree.glb (380 tris, 24.8 KB)
+Building asset 'lamp_post' via generators.lamp_post:build_lamp_post ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: LampPost
+12:27:07 | INFO: Primitives created: 2
+12:27:07 | INFO: Finished glTF 2.0 export in 0.007399559020996094 s
+00:05.125  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\lamp_post.png'
+
+Asset 'lamp_post' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\lamp_post.glb (64 tris, 6.1 KB)
+Building asset 'signpost' via generators.signpost:build_signpost ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: Signpost
+12:27:07 | INFO: Primitives created: 2
+12:27:07 | INFO: Finished glTF 2.0 export in 0.009465932846069336 s
+00:05.235  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\signpost.png'
+
+Asset 'signpost' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\signpost.glb (64 tris, 6.1 KB)
+Building asset 'sign_board' via generators.sign_board:build_sign_board ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: SignBoard
+12:27:07 | INFO: Primitives created: 2
+12:27:07 | INFO: Finished glTF 2.0 export in 0.007658720016479492 s
+00:05.344  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\sign_board.png'
+
+Asset 'sign_board' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\sign_board.glb (68 tris, 6.1 KB)
+Building asset 'viaduct' via generators.viaduct:build_viaduct ...
+12:27:07 | INFO: Starting glTF 2.0 export
+12:27:07 | INFO: Extracting primitive: Viaduct
+12:27:07 | INFO: Primitives created: 2
+12:27:07 | INFO: Finished glTF 2.0 export in 0.009360313415527344 s
+00:05.500  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\viaduct.png'
+
+Asset 'viaduct' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\viaduct.glb (264 tris, 20.0 KB)
+Preview index written to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\index.html
+Asset generation complete.
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+
+✅ Asset generation successful.
+```
+Result: PASS — 8 assets generated; new `viaduct.glb` is 264 tris / 20.0 KB (within 400 tris / 100 KB), node `Viaduct`, materials `DL_Concrete`, `DL_Roof`, base-origin minY 0.0; existing `.glb` outputs unchanged.
+
+`npm run lint` — verbatim output:
+```
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/EventBus.test.js (3 tests) 8ms
+ ✓ test/RoomData.test.js (4 tests) 6ms
+ ✓ test/MapData.test.js (7 tests) 7ms
+ ✓ test/GameState.test.js (6 tests) 8ms
+ ✓ test/RemoteReporter.test.js (7 tests) 8ms
+ ✓ test/GlbContract.test.js (18 tests) 14ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 38ms
+ ✓ test/CameraRig.test.js (3 tests) 8ms
+ ✓ test/Outline.test.js (6 tests) 9ms
+ ✓ test/AestheticMaterials.test.js (9 tests) 15ms
+
+ Test Files  10 passed (10)
+      Tests  67 passed (67)
+   Start at  12:27:11
+   Duration  1.19s (transform 218ms, setup 0ms, collect 620ms, tests 120ms, environment 7.06s, prepare 1.07s)
+```
+Result: PASS — all 67 tests pass across 10 test files (including new `CameraRig` tests and 18 GLB contract tests covering `viaduct.glb` and exact material sets).
+
+### Manual visual gate (user-performed)
+`npm run dev` was not run by the agent. Visual inspection is available via `public/assets/blender/previews/index.html` (including `viaduct.png`) or the user's own dev run.
+
+### Mobile
+No mobile-specific changes in Tranche 6D.4; no post-processing, real-time shadows, or instancing/LODs were added. CanvasTexture signage textures are 1024px linear-filtered and 2D planes only. Keyboard/touch raycast behavior in `PlayerController` was left untouched and remains compatible with the `y = 0` tarmac top.

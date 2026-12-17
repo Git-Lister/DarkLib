@@ -6,9 +6,9 @@
 
 export const MAP_NODES = [
   { id: 'library', x: 0, z: 0, name: 'Dalton Library' },
-  { id: 'john-dalton', x: -10, z: 5, name: 'John Dalton Building' },
-  { id: 'arts-humanities', x: 10, z: -5, name: 'Arts & Humanities' },
-  { id: 'all-saints-park', x: 15, z: 10, name: "All Saints' Park" }
+  { id: 'john-dalton', x: -12, z: 5, name: 'John Dalton Building' },
+  { id: 'arts-humanities', x: 11.5, z: -1.5, name: 'Arts & Humanities' },
+  { id: 'all-saints-park', x: 22, z: 13, name: "All Saints' Park" }
 ];
 
 export const MAP_EDGES = [

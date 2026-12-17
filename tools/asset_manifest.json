@@ -101,7 +101,17 @@
       "max_tris": 80,
       "max_kb": 80,
       "materials": ["DL_Sign", "DL_Mast"],
-      "description": "Large blank sign board on two short posts (DL_Sign, DL_Mast); text texture arrives in 6D.2."
+      "description": "Large sign board on two short posts (DL_Sign, DL_Mast); signage text is a CanvasTexture plane added in 6D.4."
+    },
+    {
+      "id": "viaduct",
+      "output": "viaduct.glb",
+      "builder": "generators.viaduct:build_viaduct",
+      "category": "landmark",
+      "max_tris": 400,
+      "max_kb": 100,
+      "materials": ["DL_Concrete", "DL_Roof"],
+      "description": "Elevated brutalist Mancunian Way viaduct: concrete deck, dark underside soffit, edge parapets, concrete piers and cap beams."
     }
   ]
 }

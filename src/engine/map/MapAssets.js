@@ -61,11 +61,19 @@ export async function createSignpostMesh() {
 }
 
 /**
- * Creates a large blank sign board mesh from sign_board.glb.
+ * Creates a large sign board mesh from sign_board.glb.
  * @returns {Promise<THREE.Group>}
  */
 export async function createSignBoardMesh() {
   return loadMeshGroup('/assets/blender/sign_board.glb');
+}
+
+/**
+ * Creates the elevated Mancunian Way viaduct mesh from viaduct.glb.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createViaductMesh() {
+  return loadMeshGroup('/assets/blender/viaduct.glb');
 }
 
 /**
@@ -99,22 +107,17 @@ export async function createBuildingMesh(
   return new THREE.Mesh(geometry, material);
 }
 
-/**
- * Creates a large flat ground plane with a grey/brown color.
- * @returns {THREE.Mesh}
- */
-export function createGroundMesh() {
-  const geometry = new THREE.PlaneGeometry(200, 200);
-  geometry.rotateX(-Math.PI / 2);
-  const material = new THREE.MeshLambertMaterial({
-    color: 0x795548,
-    flatShading: true
-  });
-  return new THREE.Mesh(geometry, material);
+function disposeMaterial(material) {
+  if (!material) return;
+  if (material.map && material.map.isCanvasTexture) {
+    material.map.dispose();
+  }
+  material.dispose();
 }
 
 /**
- * Recursively disposes geometries and materials of a mesh or group.
+ * Recursively disposes geometries, materials and CanvasTexture maps of a
+ * mesh or group.
  * @param {THREE.Object3D} object
  */
 export function disposeObject(object) {
@@ -123,9 +126,9 @@ export function disposeObject(object) {
       if (child.geometry) child.geometry.dispose();
       if (child.material) {
         if (Array.isArray(child.material)) {
-          child.material.forEach((m) => m.dispose());
+          child.material.forEach(disposeMaterial);
         } else {
-          child.material.dispose();
+          disposeMaterial(child.material);
         }
       }
     }
