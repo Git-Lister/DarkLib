@@ -10,7 +10,7 @@ export const EXTERIOR_PALETTE = {
   roof: 0x55534d,
   trunk: 0x4b3621,
   canopy: 0x2f4a2f,
-  window_dark: 0x1a1f22,
+  window_dark: 0x2b3c47,
   window_lit: 0xc8b04a,
   entrance: 0x2c2620,
   entrance_glass: 0x3f9696,

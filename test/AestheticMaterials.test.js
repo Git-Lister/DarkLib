@@ -2,12 +2,59 @@ import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   createToonGradient,
+  createWindowSheenTexture,
   createToonMaterial,
   applyAestheticMaterials
 } from '../src/engine/map/AestheticMaterials.js';
 import { EXTERIOR_PALETTE } from '../src/engine/map/AestheticPalette.js';
 
 describe('AestheticMaterials', () => {
+  describe('EXTERIOR_PALETTE window colours (6D.5)', () => {
+    it('uses slate blue-grey dark glass and nicotine-yellow lit glass', () => {
+      expect(EXTERIOR_PALETTE.window_dark).toBe(0x2b3c47);
+      expect(EXTERIOR_PALETTE.window_lit).toBe(0xc8b04a);
+    });
+  });
+
+  describe('createWindowSheenTexture', () => {
+    it('creates a shared 64x64 RGBA linear-filtered DataTexture without mipmaps', () => {
+      const texture = createWindowSheenTexture();
+
+      expect(texture).toBeInstanceOf(THREE.DataTexture);
+      expect(texture.image.width).toBe(64);
+      expect(texture.image.height).toBe(64);
+      expect(texture.image.data).toBeInstanceOf(Uint8Array);
+      expect(texture.image.data.length).toBe(64 * 64 * 4);
+      expect(texture.format).toBe(THREE.RGBAFormat);
+      expect(texture.minFilter).toBe(THREE.LinearFilter);
+      expect(texture.magFilter).toBe(THREE.LinearFilter);
+      expect(texture.generateMipmaps).toBe(false);
+      expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(texture.version).toBeGreaterThan(0);
+      expect(createWindowSheenTexture()).toBe(texture);
+    });
+
+    it('draws bright blue-white reflection streaks and opaque alpha', () => {
+      const { data } = createWindowSheenTexture().image;
+      let hasBrightStreak = false;
+      let allOpaque = true;
+
+      for (let offset = 0; offset < data.length; offset += 4) {
+        if (data[offset + 3] !== 255) allOpaque = false;
+        if (
+          data[offset] > 240 &&
+          data[offset + 1] > 245 &&
+          data[offset + 2] > 250
+        ) {
+          hasBrightStreak = true;
+        }
+      }
+
+      expect(allOpaque).toBe(true);
+      expect(hasBrightStreak).toBe(true);
+    });
+  });
+
   describe('createToonGradient', () => {
     it('creates a 3-step DataTexture with nearest filtering and no mipmaps', () => {
       const texture = createToonGradient(3);
@@ -65,6 +112,61 @@ describe('AestheticMaterials', () => {
       lit.dispose();
       concrete.dispose();
     });
+
+    it('applies the shared sheen map only to window materials', () => {
+      const dark = createToonMaterial(EXTERIOR_PALETTE.window_dark, {
+        paletteKey: 'window_dark'
+      });
+      const lit = createToonMaterial(EXTERIOR_PALETTE.window_lit, {
+        paletteKey: 'window_lit'
+      });
+      const concrete = createToonMaterial(EXTERIOR_PALETTE.concrete, {
+        paletteKey: 'concrete'
+      });
+      const trunk = createToonMaterial(EXTERIOR_PALETTE.trunk, {
+        paletteKey: 'trunk'
+      });
+      const roof = createToonMaterial(EXTERIOR_PALETTE.roof, {
+        paletteKey: 'roof'
+      });
+      const sheen = createWindowSheenTexture();
+
+      expect(dark.map).toBe(sheen);
+      expect(lit.map).toBe(sheen);
+      expect(lit.emissiveMap).toBe(sheen);
+      expect(dark.emissiveMap).toBeNull();
+      expect(lit.emissive.getHex()).not.toBe(0x000000);
+      expect(lit.emissiveIntensity).toBeCloseTo(0.8);
+
+      expect(concrete.map).toBeNull();
+      expect(trunk.map).toBeNull();
+      expect(roof.map).toBeNull();
+
+      dark.dispose();
+      lit.dispose();
+      concrete.dispose();
+      trunk.dispose();
+      roof.dispose();
+    });
+
+    it('recognizes window materials from materialName as well as paletteKey', () => {
+      const dark = createToonMaterial(EXTERIOR_PALETTE.window_dark, {
+        materialName: 'DL_Window_Dark'
+      });
+      const lit = createToonMaterial(EXTERIOR_PALETTE.window_lit, {
+        materialName: 'DL_Window_Lit'
+      });
+      const sheen = createWindowSheenTexture();
+
+      expect(dark.map).toBe(sheen);
+      expect(dark.emissiveMap).toBeNull();
+      expect(lit.map).toBe(sheen);
+      expect(lit.emissiveMap).toBe(sheen);
+      expect(lit.emissive.getHex()).not.toBe(0x000000);
+
+      dark.dispose();
+      lit.dispose();
+    });
   });
 
   describe('applyAestheticMaterials', () => {
@@ -91,6 +193,8 @@ describe('AestheticMaterials', () => {
       expect(canopy.material.color.getHex()).toBe(
         new THREE.Color(EXTERIOR_PALETTE.canopy).getHex()
       );
+      expect(trunk.material.map).toBeNull();
+      expect(canopy.material.map).toBeNull();
     });
 
     it('maps DL_Concrete and DL_Roof to their palette colours', () => {
@@ -113,6 +217,8 @@ describe('AestheticMaterials', () => {
       expect(roof.material.color.getHex()).toBe(
         new THREE.Color(EXTERIOR_PALETTE.roof).getHex()
       );
+      expect(concrete.material.map).toBeNull();
+      expect(roof.material.map).toBeNull();
     });
 
     it('maps DL_Window_Lit to an emissive toon material', () => {
@@ -135,11 +241,16 @@ describe('AestheticMaterials', () => {
       );
       expect(lit.material.emissive.getHex()).not.toBe(0x000000);
       expect(lit.material.emissiveIntensity).toBeCloseTo(0.8);
+      expect(lit.material.map).toBeInstanceOf(THREE.DataTexture);
+      expect(lit.material.emissiveMap).toBe(lit.material.map);
 
       expect(dark.material.color.getHex()).toBe(
         new THREE.Color(EXTERIOR_PALETTE.window_dark).getHex()
       );
       expect(dark.material.emissive.getHex()).toBe(0x000000);
+      expect(dark.material.map).toBeInstanceOf(THREE.DataTexture);
+      expect(dark.material.map).toBe(lit.material.map);
+      expect(dark.material.emissiveMap).toBeNull();
     });
 
     it('falls back to concrete when a material name is missing or unknown', () => {

@@ -1,11 +1,12 @@
-"""Hero library building asset generator (Tranche 6D.3).
+"""Hero library building asset generator (Tranche 6D.5).
 
 John Dalton Building reference (1974, W. Heppell): a 15 x 13 perimeter block
 around a central 7 x 5 open courtyard (4 m wings), five storeys (3.2 m ground
-floor + four 2.2 m upper floors). All four outer facades and all four inner
-courtyard facades carry continuous slanted ribbon glazing on the upper four
-floors, separated by heavy protruding concrete bands and vertical mullions.
-A projecting teal glass entrance portal sits on the +Z (Blender -Y, Chester
+floor + four 2.45 m upper floors, ~13.0 m total). All four outer facades and
+all four inner courtyard facades carry tall slanted ribbon glazing on the
+upper four floors, separated by slim protruding concrete bands and slender
+vertical mullions, with deterministic tilted hopper panes as detail. A
+projecting teal glass entrance portal sits on the +Z (Blender -Y, Chester
 Street) front. Flat roof ring with parapet/plants/antenna mast. One joined
 mesh named "Library".
 """
@@ -32,28 +33,38 @@ WING_DEPTH_Y = (DEPTH - COURTYARD_DEPTH) / 2.0   # 4.0
 
 GROUND_FLOOR_HEIGHT = 3.2
 UPPER_FLOORS = 4
-FLOOR_HEIGHT = 2.2
-HEIGHT = GROUND_FLOOR_HEIGHT + UPPER_FLOORS * FLOOR_HEIGHT  # 12.0
+FLOOR_HEIGHT = 2.45
+HEIGHT = GROUND_FLOOR_HEIGHT + UPPER_FLOORS * FLOOR_HEIGHT  # 13.0
 
 OUTER_X = WIDTH / 2.0                 # 7.5
 OUTER_Y = DEPTH / 2.0                 # 6.5
 INNER_X = COURTYARD_WIDTH / 2.0       # 3.5
 INNER_Y = COURTYARD_DEPTH / 2.0       # 2.5
 
-# Slanted ribbon glazing: bottom edge at the facade plane, top edge recessed
-# inward by RECESS so the panels face upward/outward toward the top-down
-# orthographic camera.
-RECESS = 0.40
-PANEL_HEIGHT = 1.65
-SLANT_ANGLE = math.atan2(RECESS, PANEL_HEIGHT)
-PANEL_THICKNESS = 0.12
-PANEL_WIDTH_MARGIN = 0.18
+# Tall ribbon glazing: bottom/sill recessed only 0.08 m inside the facade,
+# with the top edge recessed a further 0.21 m (slant ~6.4°), so the glass
+# faces upward/outward and stays visible from the 32° fixed 3/4 camera.
+PANEL_HEIGHT = 1.86
+PANEL_RECESS = 0.08
+TOP_RECESS = 0.21
+SLANT_ANGLE = math.atan2(TOP_RECESS, PANEL_HEIGHT)
+PANEL_CENTER_RECESS = PANEL_RECESS + TOP_RECESS / 2.0
+PANEL_THICKNESS = 0.06
+PANEL_WIDTH_MARGIN = 0.10
 
-OUTER_SEGMENTS = 5
-INNER_SEGMENTS = 3
+# Deterministic tilted hopper panes (~1 in 8), swung outward ~12°.
+HOPPER_ANGLE = math.radians(12.0)
+HOPPER_CENTER_RECESS = PANEL_RECESS + 0.02
+HOPPER_EVERY = 8
+HOPPER_OFFSET = 3
 
-BAND_PROTRUSION = 0.35
-BAND_HEIGHT = 0.45
+OUTER_FB_SEGMENTS = 8
+OUTER_SIDE_SEGMENTS = 6
+INNER_FB_SEGMENTS = 2
+INNER_SIDE_SEGMENTS = 2
+
+BAND_PROTRUSION = 0.13
+BAND_HEIGHT = 0.50
 
 # Vertical centre of each upper-floor glazing band (floor index 0 = first
 # upper floor above the ground floor).
@@ -85,12 +96,22 @@ def _window_material(floor_index, column_index, side_index):
 
 
 def _slanted_panel(
-    name, centre, width, thickness, length, axis, inward_sign, material_name
+    name,
+    centre,
+    width,
+    thickness,
+    length,
+    axis,
+    inward_sign,
+    material_name,
+    hopper=False
 ):
     """Creates a slanted glazing panel.
 
     `axis` is 'x' for facades normal to Y (front/back), or 'y' for facades
     normal to X (left/right). `inward_sign` is +1/-1 along the inward normal.
+    Regular panes slant their top edge inward; hopper panes tilt their top
+    edge outward by HOPPER_ANGLE instead.
     """
     if axis == 'x':
         size = (width, thickness, length)
@@ -99,111 +120,152 @@ def _slanted_panel(
     panel = create_box(name, size, centre, material_name)
     if axis == 'x':
         # Facades facing +/-Y: tilt about X so the top recedes inward (+/-Y).
-        panel.rotation_euler[0] = -inward_sign * SLANT_ANGLE
+        angle = (
+            inward_sign * HOPPER_ANGLE
+            if hopper
+            else -inward_sign * SLANT_ANGLE
+        )
+        panel.rotation_euler[0] = angle
     else:
         # Facades facing +/-X: tilt about Y so the top recedes inward (+/-X).
-        panel.rotation_euler[1] = inward_sign * SLANT_ANGLE
+        angle = (
+            -inward_sign * HOPPER_ANGLE
+            if hopper
+            else inward_sign * SLANT_ANGLE
+        )
+        panel.rotation_euler[1] = angle
     return panel
 
 
 def _build_ribbon_windows():
-    """Slanted continuous ribbon glazing on outer and courtyard facades."""
+    """Tall slanted continuous ribbon glazing on outer and courtyard walls."""
     parts = []
     slope_length = PANEL_HEIGHT / math.cos(SLANT_ANGLE)
+    pane_counter = 0
+
+    def next_hopper():
+        nonlocal pane_counter
+        hopper = (pane_counter % HOPPER_EVERY) == HOPPER_OFFSET
+        pane_counter += 1
+        return hopper
 
     # --- Outer facades -----------------------------------------------------
     # Front (Blender -Y = glTF +Z, Chester Street) and back (+Y).
-    front_back_segment = WIDTH / OUTER_SEGMENTS
+    front_back_segment = WIDTH / OUTER_FB_SEGMENTS
     for floor_index, z in enumerate(FLOOR_CENTRES_Z):
         for side_index, (y_face, inward_sign) in enumerate((
             (-OUTER_Y, 1.0),   # front faces -Y; inward is +Y
             (OUTER_Y, -1.0)    # back faces +Y; inward is -Y
         )):
-            y_centre = y_face + inward_sign * (RECESS / 2.0)
-            for column_index in range(OUTER_SEGMENTS):
+            for column_index in range(OUTER_FB_SEGMENTS):
                 x = -OUTER_X + (column_index + 0.5) * front_back_segment
+                hopper = next_hopper()
+                recess = HOPPER_CENTER_RECESS if hopper else PANEL_CENTER_RECESS
                 parts.append(_slanted_panel(
                     f"Window_OuterFB_{side_index}_{floor_index}_{column_index}",
-                    (x, y_centre, z),
+                    (x, y_face + inward_sign * recess, z),
                     front_back_segment - PANEL_WIDTH_MARGIN,
                     PANEL_THICKNESS,
                     slope_length,
                     'x',
                     inward_sign,
-                    _window_material(floor_index, column_index, side_index)
+                    (
+                        "DL_Window_Dark"
+                        if hopper
+                        else _window_material(floor_index, column_index, side_index)
+                    ),
+                    hopper=hopper
                 ))
 
     # Left (-X) and right (+X) outer facades.
-    left_right_segment = DEPTH / OUTER_SEGMENTS
+    left_right_segment = DEPTH / OUTER_SIDE_SEGMENTS
     for floor_index, z in enumerate(FLOOR_CENTRES_Z):
         for side_index, (x_face, inward_sign) in enumerate((
             (-OUTER_X, 1.0),   # left faces -X; inward is +X
             (OUTER_X, -1.0)    # right faces +X; inward is -X
         ), start=2):
-            x_centre = x_face + inward_sign * (RECESS / 2.0)
-            for column_index in range(OUTER_SEGMENTS):
+            for column_index in range(OUTER_SIDE_SEGMENTS):
                 y = -OUTER_Y + (column_index + 0.5) * left_right_segment
+                hopper = next_hopper()
+                recess = HOPPER_CENTER_RECESS if hopper else PANEL_CENTER_RECESS
                 parts.append(_slanted_panel(
                     f"Window_OuterLR_{side_index}_{floor_index}_{column_index}",
-                    (x_centre, y, z),
+                    (x_face + inward_sign * recess, y, z),
                     left_right_segment - PANEL_WIDTH_MARGIN,
                     PANEL_THICKNESS,
                     slope_length,
                     'y',
                     inward_sign,
-                    _window_material(floor_index, column_index, side_index)
+                    (
+                        "DL_Window_Dark"
+                        if hopper
+                        else _window_material(floor_index, column_index, side_index)
+                    ),
+                    hopper=hopper
                 ))
 
     # --- Inner courtyard facades ------------------------------------------
     # Inner front (wall at y=-INNER_Y faces +Y into courtyard; inward is -Y)
     # and inner back (wall at y=+INNER_Y faces -Y; inward is +Y).
-    inner_fb_segment = COURTYARD_WIDTH / INNER_SEGMENTS
+    inner_fb_segment = COURTYARD_WIDTH / INNER_FB_SEGMENTS
     for floor_index, z in enumerate(FLOOR_CENTRES_Z):
         for side_index, (y_face, inward_sign) in enumerate((
             (-INNER_Y, -1.0),
             (INNER_Y, 1.0)
         ), start=4):
-            y_centre = y_face + inward_sign * (RECESS / 2.0)
-            for column_index in range(INNER_SEGMENTS):
+            for column_index in range(INNER_FB_SEGMENTS):
                 x = -INNER_X + (column_index + 0.5) * inner_fb_segment
+                hopper = next_hopper()
+                recess = HOPPER_CENTER_RECESS if hopper else PANEL_CENTER_RECESS
                 parts.append(_slanted_panel(
                     f"Window_InnerFB_{side_index}_{floor_index}_{column_index}",
-                    (x, y_centre, z),
+                    (x, y_face + inward_sign * recess, z),
                     inner_fb_segment - PANEL_WIDTH_MARGIN,
                     PANEL_THICKNESS,
                     slope_length,
                     'x',
                     inward_sign,
-                    _window_material(floor_index, column_index, side_index)
+                    (
+                        "DL_Window_Dark"
+                        if hopper
+                        else _window_material(floor_index, column_index, side_index)
+                    ),
+                    hopper=hopper
                 ))
 
-    # Inner left (wall at x=-INNER_X faces +X; inward is -X) and inner right
-    # (wall at x=+INNER_X faces -X; inward is +X).
-    inner_lr_segment = COURTYARD_DEPTH / INNER_SEGMENTS
+    # Inner left (wall at x=-INNER_X faces +X into courtyard; inward is -X)
+    # and inner right (wall at x=+INNER_X faces -X; inward is +X).
+    inner_lr_segment = COURTYARD_DEPTH / INNER_SIDE_SEGMENTS
     for floor_index, z in enumerate(FLOOR_CENTRES_Z):
         for side_index, (x_face, inward_sign) in enumerate((
             (-INNER_X, -1.0),
             (INNER_X, 1.0)
         ), start=6):
-            x_centre = x_face + inward_sign * (RECESS / 2.0)
-            for column_index in range(INNER_SEGMENTS):
+            for column_index in range(INNER_SIDE_SEGMENTS):
                 y = -INNER_Y + (column_index + 0.5) * inner_lr_segment
+                hopper = next_hopper()
+                recess = HOPPER_CENTER_RECESS if hopper else PANEL_CENTER_RECESS
                 parts.append(_slanted_panel(
                     f"Window_InnerLR_{side_index}_{floor_index}_{column_index}",
-                    (x_centre, y, z),
+                    (x_face + inward_sign * recess, y, z),
                     inner_lr_segment - PANEL_WIDTH_MARGIN,
                     PANEL_THICKNESS,
                     slope_length,
                     'y',
                     inward_sign,
-                    _window_material(floor_index, column_index, side_index)
+                    (
+                        "DL_Window_Dark"
+                        if hopper
+                        else _window_material(floor_index, column_index, side_index)
+                    ),
+                    hopper=hopper
                 ))
 
     return parts
 
 
 def _build_bands():
-    """Heavy protruding concrete horizontal bands on outer and inner walls."""
+    """Slim protruding concrete horizontal bands on outer and inner walls."""
     parts = []
     depth = BAND_PROTRUSION * 2.0
     outer_long = WIDTH + depth
@@ -268,14 +330,14 @@ def _build_bands():
 
 
 def _build_mullions():
-    """Vertical concrete mullions and heavy outer corner piers."""
+    """Slender vertical mullions and heavy outer corner piers."""
     parts = []
-    mullion_width = 0.24
-    mullion_depth = 0.36
+    mullion_width = 0.06
+    mullion_depth = 0.08
 
     # Outer front/back mullions at segment boundaries.
-    outer_fb_step = WIDTH / OUTER_SEGMENTS
-    for index in range(1, OUTER_SEGMENTS):
+    outer_fb_step = WIDTH / OUTER_FB_SEGMENTS
+    for index in range(1, OUTER_FB_SEGMENTS):
         x = -OUTER_X + index * outer_fb_step
         for side_index, y in enumerate((-OUTER_Y, OUTER_Y)):
             parts.append(create_box(
@@ -286,8 +348,8 @@ def _build_mullions():
             ))
 
     # Outer left/right mullions at segment boundaries.
-    outer_lr_step = DEPTH / OUTER_SEGMENTS
-    for index in range(1, OUTER_SEGMENTS):
+    outer_lr_step = DEPTH / OUTER_SIDE_SEGMENTS
+    for index in range(1, OUTER_SIDE_SEGMENTS):
         y = -OUTER_Y + index * outer_lr_step
         for side_index, x in enumerate((-OUTER_X, OUTER_X)):
             parts.append(create_box(
@@ -298,8 +360,8 @@ def _build_mullions():
             ))
 
     # Inner courtyard front/back mullions.
-    inner_fb_step = COURTYARD_WIDTH / INNER_SEGMENTS
-    for index in range(1, INNER_SEGMENTS):
+    inner_fb_step = COURTYARD_WIDTH / INNER_FB_SEGMENTS
+    for index in range(1, INNER_FB_SEGMENTS):
         x = -INNER_X + index * inner_fb_step
         for side_index, y in enumerate((-INNER_Y, INNER_Y)):
             parts.append(create_box(
@@ -310,8 +372,8 @@ def _build_mullions():
             ))
 
     # Inner courtyard left/right mullions.
-    inner_lr_step = COURTYARD_DEPTH / INNER_SEGMENTS
-    for index in range(1, INNER_SEGMENTS):
+    inner_lr_step = COURTYARD_DEPTH / INNER_SIDE_SEGMENTS
+    for index in range(1, INNER_SIDE_SEGMENTS):
         y = -INNER_Y + index * inner_lr_step
         for side_index, x in enumerate((-INNER_X, INNER_X)):
             parts.append(create_box(
@@ -377,11 +439,13 @@ def _build_entrance():
         "DL_Concrete"
     ))
 
-    # Blank cream sign plate mounted above the portal, clear of the band.
+    # Blank cream sign plate mounted above the portal on the band line. Its
+    # front stays at Blender y=-6.98 (glTF +Z 6.98) so the 6D.4 CanvasTexture
+    # label plane at z=6.985 remains flush.
     parts.append(create_box(
         "Library_SignPlate",
-        (4.2, 0.12, 0.6),
-        (0.0, -OUTER_Y - BAND_PROTRUSION - 0.07, 3.15),
+        (4.2, 0.36, 0.6),
+        (0.0, -OUTER_Y - 0.30, 3.15),
         "DL_Sign"
     ))
 

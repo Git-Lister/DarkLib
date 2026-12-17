@@ -28,8 +28,8 @@ SIDE_COLUMNS = [-1.4, 0.0, 1.4]
 FLOOR_Z = [1.2 + index * 1.8 for index in range(FLOORS)]
 
 WINDOW_DEPTH = 0.12
-WINDOW_WIDTH = 0.65
-WINDOW_HEIGHT = 0.7
+WINDOW_WIDTH = 0.8
+WINDOW_HEIGHT = 1.15
 
 
 def _window_material(floor_index, column_index, side_index):
