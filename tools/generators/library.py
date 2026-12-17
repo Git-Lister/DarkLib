@@ -1,9 +1,12 @@
-"""Hero library building asset generator (Tranche 6D.1).
+"""Hero library building asset generator (Tranche 6D.2).
 
-1970s concrete-and-glass institutional block: window bands on all four
-facades, protruding entrance/stairs bay, canopy, parapet, rooftop plant boxes,
-antenna mast and a blank sign plate. One joined mesh named "Library".
+John Dalton Building reference (1974, W. Heppell): five storeys — a ground
+floor plus four upper floors of continuous slanting ribbon windows separated
+by protruding concrete bands; entrance bay/canopy; a short glass-link stub;
+rooftop plant boxes and antenna mast. One joined mesh named "Library".
 """
+
+import math
 
 import bpy
 
@@ -15,24 +18,40 @@ from .common import (
     window_is_lit
 )
 
-# Footprint tuned against MapData.js node spacing (nodes at +/-10 on X) so the
-# hero block does not overlap the secondary buildings.
+# Footprint tuned against MapData.js node spacing (nodes at +/-10 on X).
 WIDTH = 11.0
 DEPTH = 7.0
 HEIGHT = 12.0
-FLOORS = 7
+
+GROUND_FLOOR_HEIGHT = 3.0
+UPPER_FLOORS = 4
+FLOOR_HEIGHT = (HEIGHT - GROUND_FLOOR_HEIGHT) / UPPER_FLOORS  # 2.25
 
 FRONT_Y = -(DEPTH / 2.0)  # Blender -Y maps to glTF +Z (towards the camera)
 BACK_Y = DEPTH / 2.0
 SIDE_X = WIDTH / 2.0
 
-FRONT_COLUMNS = [-4.2, -3.0, -1.8, -0.6, 0.6, 1.8, 3.0, 4.2]
-SIDE_COLUMNS = [-2.4, -0.8, 0.8, 2.4]
-FLOOR_Z = [1.5 + index * 1.55 for index in range(FLOORS)]
+# Slanted ribbon glazing parameters.
+SLANT_DEGREES = 12.0
+FACE_OFFSET = 0.15          # glazing centre sits slightly inside the facade
+WINDOW_THICKNESS = 0.12
+WINDOW_HEIGHT = 1.8
+FRONT_SEGMENTS = 10
+SIDE_SEGMENTS = 7
 
-WINDOW_DEPTH = 0.12
-WINDOW_WIDTH = 0.7
-WINDOW_HEIGHT = 0.8
+# Protruding concrete horizontal bands between the upper floors.
+BAND_THICKNESS = 0.35
+BAND_PROTRUSION = 0.2
+
+# Vertical centre of each upper-floor glazing band (first upper floor upward).
+FLOOR_CENTRES_Z = [
+    GROUND_FLOOR_HEIGHT + (index + 0.5) * FLOOR_HEIGHT
+    for index in range(UPPER_FLOORS)
+]
+BAND_Z = [
+    GROUND_FLOOR_HEIGHT + index * FLOOR_HEIGHT
+    for index in range(UPPER_FLOORS)
+]
 
 
 def _window_material(floor_index, column_index, side_index):
@@ -44,40 +63,93 @@ def _window_material(floor_index, column_index, side_index):
     )
 
 
-def _build_window_bands():
-    """Thin window boxes embedded in all four facades."""
+def _build_ribbon_windows():
+    """Four upper floors of slanted, continuous ribbon glazing on all sides."""
     parts = []
+    slant = math.radians(SLANT_DEGREES)
+    front_segment_width = WIDTH / FRONT_SEGMENTS
+    side_segment_width = DEPTH / SIDE_SEGMENTS
 
-    # Front (-Y) and back (+Y) facades.
-    for side_index, y in enumerate((FRONT_Y, BACK_Y)):
-        for floor_index, z in enumerate(FLOOR_Z):
-            for column_index, x in enumerate(FRONT_COLUMNS):
-                if side_index == 0 and floor_index < 3 and abs(x) < 3.1:
-                    # Entrance bay, canopy and sign plate own the front centre.
+    for floor_index, z in enumerate(FLOOR_CENTRES_Z):
+        # Front (-Y) and back (+Y) facades: slanted about the X axis so the
+        # glazing leans outward toward the top and reads as slanted windows.
+        for side_index, (y, direction) in enumerate((
+            (FRONT_Y + FACE_OFFSET, 1.0),
+            (BACK_Y - FACE_OFFSET, -1.0)
+        )):
+            for column_index in range(FRONT_SEGMENTS):
+                x = -SIDE_X + (column_index + 0.5) * front_segment_width
+                if side_index == 0 and floor_index == 0 and abs(x) < 2.2:
+                    # Entrance bay tower rises through the first upper band.
                     continue
-                parts.append(create_box(
+                panel = create_box(
                     f"Window_F{side_index}_{floor_index}_{column_index}",
-                    (WINDOW_WIDTH, WINDOW_DEPTH, WINDOW_HEIGHT),
+                    (front_segment_width, WINDOW_THICKNESS, WINDOW_HEIGHT),
                     (x, y, z),
                     _window_material(floor_index, column_index, side_index)
-                ))
+                )
+                panel.rotation_euler[0] = direction * slant
+                parts.append(panel)
 
-    # Left (-X) and right (+X) facades.
-    for side_index, x in enumerate((-SIDE_X, SIDE_X), start=2):
-        for floor_index, z in enumerate(FLOOR_Z):
-            for column_index, y in enumerate(SIDE_COLUMNS):
-                parts.append(create_box(
+        # Left (-X) and right (+X) facades: slanted about the Y axis.
+        for side_index, (x, direction) in enumerate((
+            (-SIDE_X + FACE_OFFSET, -1.0),
+            (SIDE_X - FACE_OFFSET, 1.0)
+        ), start=2):
+            for column_index in range(SIDE_SEGMENTS):
+                y = -DEPTH / 2.0 + (column_index + 0.5) * side_segment_width
+                panel = create_box(
                     f"Window_S{side_index}_{floor_index}_{column_index}",
-                    (WINDOW_DEPTH, WINDOW_WIDTH, WINDOW_HEIGHT),
+                    (WINDOW_THICKNESS, side_segment_width, WINDOW_HEIGHT),
                     (x, y, z),
                     _window_material(floor_index, column_index, side_index)
-                ))
+                )
+                panel.rotation_euler[1] = direction * slant
+                parts.append(panel)
 
     return parts
 
 
+def _build_bands():
+    """Protruding concrete horizontal bands separating the upper floors."""
+    parts = []
+    for index, z in enumerate(BAND_Z):
+        parts.append(create_box(
+            f"Library_Band{index}",
+            (
+                WIDTH + 2.0 * BAND_PROTRUSION,
+                DEPTH + 2.0 * BAND_PROTRUSION,
+                BAND_THICKNESS
+            ),
+            (0.0, 0.0, z),
+            "DL_Concrete"
+        ))
+    return parts
+
+
+def _build_glass_link():
+    """Short glass-link stub on the left (-X) side at first-floor level."""
+    parts = []
+    link_x = -SIDE_X - 0.8
+    link_z = FLOOR_CENTRES_Z[0]
+    for index, y in enumerate((-0.6, 0.6)):
+        parts.append(create_box(
+            f"GlassLink_{index}",
+            (1.6, 1.15, WINDOW_HEIGHT),
+            (link_x, y, link_z),
+            _window_material(1, index, 4)
+        ))
+    parts.append(create_box(
+        "GlassLink_Cap",
+        (1.8, 2.5, 0.2),
+        (link_x - 0.05, 0.0, link_z + WINDOW_HEIGHT / 2.0 + 0.1),
+        "DL_Concrete"
+    ))
+    return parts
+
+
 def build_library():
-    """Builds the hero library block (mesh "Library")."""
+    """Builds the five-storey hero library block (mesh "Library")."""
     parts = []
 
     main_block = create_box(
@@ -92,11 +164,13 @@ def build_library():
     )
     parts.append(main_block)
 
-    # Vertical entrance/stairs bay protruding from the front centre.
+    parts.extend(_build_bands())
+
+    # Vertical entrance/stairs bay rising through the first upper band.
     parts.append(create_box(
         "Library_EntranceBay",
-        (4.4, 1.5, 4.6),
-        (0.0, FRONT_Y - 0.75, 2.3),
+        (4.4, 1.5, 5.0),
+        (0.0, FRONT_Y - 0.75, 2.5),
         "DL_Concrete"
     ))
 
@@ -171,15 +245,15 @@ def build_library():
     ))
 
     # Vertical concrete piers for facade rhythm.
-    for index, x in enumerate((-4.9, 4.9)):
+    for index, x in enumerate((-5.25, 5.25)):
         parts.append(create_box(
             f"Library_Pier{index}",
-            (0.5, 0.35, HEIGHT),
-            (x, FRONT_Y - 0.1, HEIGHT / 2.0),
+            (0.45, 0.35, HEIGHT),
+            (x, FRONT_Y - 0.15, HEIGHT / 2.0),
             "DL_Concrete"
         ))
 
-    # Blank cream sign plate on the entrance bay (text arrives in 6D.2).
+    # Blank cream sign plate on the entrance bay (text arrives in 6D.3).
     parts.append(create_box(
         "Library_SignPlate",
         (3.0, 0.12, 0.9),
@@ -187,7 +261,8 @@ def build_library():
         "DL_Sign"
     ))
 
-    parts.extend(_build_window_bands())
+    parts.extend(_build_glass_link())
+    parts.extend(_build_ribbon_windows())
 
     library = join_objects(parts, "Library")
     apply_flat_shading(library)

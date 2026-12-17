@@ -18,6 +18,11 @@ import PlayerController from '../player/PlayerController.js';
 const LIBRARY_ASSET_PATH = '/assets/blender/library.glb';
 const GENERIC_BUILDING_ASSET_PATH = '/assets/blender/building_generic.glb';
 
+// Cold blue-grey night backdrop and a tighter orthographic frustum so the
+// campus set fills the viewport instead of reading as a tiny cluster.
+const NIGHT_BACKGROUND_COLOR = 0x1c2328;
+const CAMERA_HALF_HEIGHT = 18;
+
 /**
  * MapScene renders the flat orthographic campus map: ground, building models
  * at node coordinates, exterior props (dead tree, lamps, signposts, sign
@@ -51,10 +56,10 @@ export default class MapScene {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x263238);
+    this.scene.background = new THREE.Color(NIGHT_BACKGROUND_COLOR);
 
     // Orthographic camera, tilted 15-20 degrees from top-down.
-    const d = 30;
+    const d = CAMERA_HALF_HEIGHT;
     const aspect = renderer.domElement.clientWidth / renderer.domElement.clientHeight || 1;
     this.camera = new THREE.OrthographicCamera(
       -d * aspect,
