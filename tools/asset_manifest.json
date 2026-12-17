@@ -6,7 +6,12 @@
       "DL_Concrete": { "base_color": [0.42, 0.42, 0.39, 1.0] },
       "DL_Roof": { "base_color": [0.33, 0.33, 0.30, 1.0] },
       "DL_Trunk": { "base_color": [0.29, 0.21, 0.13, 1.0] },
-      "DL_Canopy": { "base_color": [0.18, 0.29, 0.18, 1.0] }
+      "DL_Canopy": { "base_color": [0.18, 0.29, 0.18, 1.0] },
+      "DL_Window_Dark": { "base_color": [0.10, 0.12, 0.13, 1.0] },
+      "DL_Window_Lit": { "base_color": [0.78, 0.69, 0.29, 1.0] },
+      "DL_Entrance": { "base_color": [0.17, 0.15, 0.13, 1.0] },
+      "DL_Sign": { "base_color": [0.85, 0.82, 0.74, 1.0] },
+      "DL_Mast": { "base_color": [0.24, 0.24, 0.24, 1.0] }
     },
     "texture_rules": {
       "min_size_px": 512,
@@ -32,9 +37,67 @@
       "builder": "generators.library:build_library",
       "category": "building",
       "max_tris": 3000,
-      "max_kb": 500,
-      "materials": ["DL_Concrete", "DL_Roof"],
-      "description": "Low-poly library building: concrete main block (DL_Concrete) and prism roof (DL_Roof)."
+      "max_kb": 600,
+      "materials": [
+        "DL_Concrete",
+        "DL_Roof",
+        "DL_Window_Dark",
+        "DL_Window_Lit",
+        "DL_Entrance",
+        "DL_Sign",
+        "DL_Mast"
+      ],
+      "description": "Hero library: 1970s concrete-and-glass institutional block with window bands, entrance canopy, rooftop mast and sign plate."
+    },
+    {
+      "id": "building_generic",
+      "output": "building_generic.glb",
+      "builder": "generators.building_generic:build_generic",
+      "category": "building",
+      "max_tris": 1500,
+      "max_kb": 300,
+      "materials": ["DL_Concrete", "DL_Roof", "DL_Window_Dark", "DL_Window_Lit"],
+      "description": "Secondary campus building: flat-roofed concrete block with window bands and a small parapet."
+    },
+    {
+      "id": "dead_tree",
+      "output": "dead_tree.glb",
+      "builder": "generators.dead_tree:build_dead_tree",
+      "category": "prop",
+      "max_tris": 500,
+      "max_kb": 200,
+      "materials": ["DL_Trunk"],
+      "description": "Gnarled leafless dead tree: twisted tapered trunk, main branches and twigs (DL_Trunk only)."
+    },
+    {
+      "id": "lamp_post",
+      "output": "lamp_post.glb",
+      "builder": "generators.lamp_post:build_lamp_post",
+      "category": "prop",
+      "max_tris": 120,
+      "max_kb": 80,
+      "materials": ["DL_Mast", "DL_Window_Lit"],
+      "description": "Street lamp: slender mast pole, housing and lit lens (DL_Mast, DL_Window_Lit)."
+    },
+    {
+      "id": "signpost",
+      "output": "signpost.glb",
+      "builder": "generators.signpost:build_signpost",
+      "category": "prop",
+      "max_tris": 100,
+      "max_kb": 80,
+      "materials": ["DL_Mast", "DL_Sign"],
+      "description": "Directional signpost: mast pole with three arrow plates (DL_Mast, DL_Sign)."
+    },
+    {
+      "id": "sign_board",
+      "output": "sign_board.glb",
+      "builder": "generators.sign_board:build_sign_board",
+      "category": "prop",
+      "max_tris": 80,
+      "max_kb": 80,
+      "materials": ["DL_Sign", "DL_Mast"],
+      "description": "Large blank sign board on two short posts (DL_Sign, DL_Mast); text texture arrives in 6D.2."
     }
   ]
 }

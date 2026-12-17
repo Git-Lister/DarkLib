@@ -605,3 +605,175 @@ Result: PASS — all 54 tests pass (44 pre-existing + 10 GlbContract).
 
 ### Mobile
 No mobile-specific changes in Tranche 6C.
+
+
+# CHANGESET — Tranche 6D.1
+
+## Goal
+Replace the placeholder library and primitive exterior with sculpted Darkplace
+model-village assets: a 1970s concrete-and-glass institutional hero library
+(window bands, entrance bay/canopy, parapet, rooftop plant, antenna mast, sign
+plate), a gnarled dead tree, lamp posts, a directional signpost, a large blank
+sign board, and a generic secondary campus building for non-library nodes.
+Minimal engine wiring places them in `MapScene` (library remains the only
+outlined asset).
+
+## Files Created
+
+### New files
+- `docs/tranches/Tranche-6D.1.md` — full 6D.1 spec.
+- `docs/tranches/Tranche-6D.2.md` — placeholder spec for campus set dressing, lighting and camera framing (Three.js).
+- `tools/generators/building_generic.py` — `build_generic()`: 7×5×8 concrete block with flat roof slab, small parapet and 4 floors of deterministic lit/dark window bands on all four facades; joined mesh `BuildingGeneric`.
+- `tools/generators/dead_tree.py` — `build_dead_tree()`: 3 twisted tapered trunk segments + 4 main branches + 5 sub-branches/twigs, all `DL_Trunk`, no leaves; joined mesh `DeadTree`.
+- `tools/generators/lamp_post.py` — `build_lamp_post()`: base, 4.8-tall mast pole, housing (`DL_Mast`) and lit lens (`DL_Window_Lit`); joined mesh `LampPost`.
+- `tools/generators/signpost.py` — `build_signpost()`: 3.4-tall pole (`DL_Mast`) with three arrow plates (`DL_Sign`) alternating left/right; joined mesh `Signpost`.
+- `tools/generators/sign_board.py` — `build_sign_board()`: two 2-tall posts (`DL_Mast`) holding a 5×2.5 blank cream board bottom ~1.5 off ground (`DL_Sign`); joined mesh `SignBoard`.
+- `public/assets/blender/building_generic.glb`, `dead_tree.glb`, `lamp_post.glb`, `signpost.glb`, `sign_board.glb` — regenerated assets.
+- `public/assets/blender/previews/building_generic.png`, `dead_tree.png`, `lamp_post.png`, `signpost.png`, `sign_board.png` — 512×512 3/4 previews.
+
+## Files Modified
+
+- `tools/generators/library.py` — rewrote `build_library()` as the hero library: 11×7×12 concrete block, 1.5-deep entrance/stairs bay, canopy, `DL_Entrance` door plate, two steps, roof parapet rim, 3 rooftop plant boxes, stacked antenna mast cylinders + cross-arm (`DL_Mast`), 2 concrete piers, blank `DL_Sign` plate, and 7 floors of embedded window panels on all four facades (150 panels; deterministic ~30% lit via `window_is_lit`); joined mesh `Library`, 2088 tris.
+- `tools/generators/common.py` — added shared `DL_MATERIAL_COLORS` contract colours, `material_for`, `create_box`, `create_cylinder`, `create_tapered_limb` and deterministic `window_is_lit(floor, column, side)` (~30% lit, no `random` module). Existing helpers unchanged.
+- `tools/asset_manifest.json` — added `material_contract.materials` entries for `DL_Window_Dark`, `DL_Window_Lit`, `DL_Entrance`, `DL_Sign`, `DL_Mast`; added assets `building_generic` (1500 tris / 300 KB), `dead_tree` (500 / 200), `lamp_post` (120 / 80), `signpost` (100 / 80), `sign_board` (80 / 80); updated `library` materials list to the full 7 and `max_kb` 500 → 600. `tree` unchanged.
+- `src/engine/map/AestheticPalette.js` — added `window_dark`, `window_lit`, `entrance`, `sign`, `mast` and reserved 6D.2 placeholders `kerb`, `tarmac`, `grass` to `EXTERIOR_PALETTE`; added `DL_Window_Dark`, `DL_Window_Lit`, `DL_Entrance`, `DL_Sign`, `DL_Mast` mappings to `MATERIAL_NAME_TO_PALETTE_KEY`.
+- `src/engine/map/AestheticMaterials.js` — exported `EMISSIVE_PALETTE_KEYS = new Set(['window_lit'])`; `createToonMaterial(color, { paletteKey, ...options })` sets `emissive = new Color(color)` and `emissiveIntensity = 0.8` when `paletteKey` is in the emissive set (otherwise emissive stays black); `applyAestheticMaterials` now passes the resolved `paletteKey` to `createToonMaterial`. Shared gradient singleton, disposal and `MeshToonMaterial`-only behavior unchanged.
+- `src/engine/map/MapAssets.js` — added `loadMeshGroup` helper and async `createDeadTreeMesh`, `createLampPostMesh`, `createSignpostMesh`, `createSignBoardMesh` (`dead_tree.glb`, `lamp_post.glb`, `signpost.glb`, `sign_board.glb`); `createBuildingMesh` now loads the provided `assetPath` or defaults to `/assets/blender/building_generic.glb`, with a toon `BoxGeometry` only as a catch fallback (translated so its base sits at y=0). `OUTLINE_ASSET_PATHS` remains `library.glb` only.
+- `src/engine/map/MapScene.js` — library uses `library.glb` with `applyAestheticMaterials(..., { outline: true })`; other nodes use `building_generic.glb` with `outline: false`; buildings now positioned at y=0 (glb base-centre origin) instead of y=2; added dead tree at (8.5, 0, 0.5) rotated 0.7 rad, sign board in front of the library at (0, 0, 9), 4 lamp posts around the library corners (±7, ±7), 2 signposts near the library-to-neighbour junctions (-6.5, 5.5) and (6.5, -5.5); trees kept at their positions and scaled 1.4 for the new building heights; all props use `outline: false`.
+- `test/GlbContract.test.js` — updated manifest/library assertions (`max_kb` 600, 7 hero materials); added `SIX_D1_CONTRACTS` loop (7 tests: exact material set, expected node name, triangle budget, base-centre minY) covering tree, library, building_generic, dead_tree, lamp_post, signpost, sign_board. Now 17 tests.
+- `test/AestheticMaterials.test.js` — added emissive test direct (`window_lit` non-black emissive with `emissiveIntensity ≈ 0.8`; `concrete` black emissive) and via `applyAestheticMaterials` (`DL_Window_Lit` vs `DL_Window_Dark`). Now 9 tests.
+- `docs/tranches/Tranche-6D.md` — replaced with split notice pointing at 6D.1 and 6D.2.
+- `public/assets/blender/library.glb`, `tree.glb` (regenerated) and `previews/library.png`, `tree.png` (regenerated); `public/assets/blender/previews/index.html` — now lists 7 assets with previews, tri counts, sizes and materials.
+- `docs/CHANGESET.md` — this section.
+
+## Assumptions
+- Footprints were tuned to `MapData.js` node spacing (other nodes at ±10 on X) instead of the suggested 16×8 library and 10×7 generic: the library is 11×7×12 and the generic building 7×5×8, keeping clear gaps so node buildings do not intersect.
+- Buildings are placed at y=0 because generated `.glb` assets have base-min at 0; the previous y=2 was only appropriate for the old centered `BoxGeometry` and would float the regenerated `.glb` models. The fallback box geometry is translated so it is also grounded at y=0.
+- `window_is_lit` is a pure deterministic hash of (floor, column, side), so regeneration yields identical lit-window patterns without `random`.
+- Emissive applies only to `window_lit` (`DL_Window_Lit`, and lamp lenses); all other materials remain non-emissive toon materials. No PBR/Standard/Physical materials are introduced.
+- `kerb`, `tarmac` and `grass` palette entries are reserved placeholders for Tranche 6D.2 and are unused by the 6D.1 generators.
+- `docs/ASSET-PIPELINE.md` was left untouched (outside the 6D.1 file scope); `tools/asset_manifest.json` is the current source of truth for materials and assets.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- None. All assets use `DL_*` placeholder materials exported as a single mesh per `.glb`; engine materials remain `MeshToonMaterial` (+ `MeshBasicMaterial` outlines on `library.glb` only); no textures, PBR, instancing or post-processing.
+
+## Questions / Uncertainties
+- None.
+
+## Testing Notes
+
+### Desktop
+
+`npm run generate-assets` — verbatim output:
+```
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Loaded manifest v1 with 7 asset(s)
+Building asset 'tree' via generators.tree:build_tree ...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+11:27:30 | INFO: Starting glTF 2.0 export
+11:27:30 | INFO: Extracting primitive: Tree
+11:27:31 | INFO: Primitives created: 2
+11:27:31 | INFO: Finished glTF 2.0 export in 0.10803890228271484 s
+00:14.500  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\tree.png'
+
+Asset 'tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb (30 tris, 4.0 KB)
+Building asset 'library' via generators.library:build_library ...
+11:27:34 | INFO: Starting glTF 2.0 export
+11:27:34 | INFO: Extracting primitive: Library
+11:27:34 | INFO: Primitives created: 7
+11:27:34 | INFO: Finished glTF 2.0 export in 0.02610611915588379 s
+00:15.360  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\library.png'
+
+Asset 'library' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb (2088 tris, 148.1 KB)
+Building asset 'building_generic' via generators.building_generic:build_generic ...
+11:27:34 | INFO: Starting glTF 2.0 export
+11:27:34 | INFO: Extracting primitive: BuildingGeneric
+11:27:34 | INFO: Primitives created: 4
+11:27:34 | INFO: Finished glTF 2.0 export in 0.016254663467407227 s
+00:15.704  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\building_generic.png'
+
+Asset 'building_generic' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\building_generic.glb (840 tris, 61.1 KB)
+Building asset 'dead_tree' via generators.dead_tree:build_dead_tree ...
+11:27:34 | INFO: Starting glTF 2.0 export
+11:27:34 | INFO: Extracting primitive: DeadTree
+11:27:34 | INFO: Primitives created: 1
+11:27:34 | INFO: Finished glTF 2.0 export in 0.01047062873840332 s
+00:15.907  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\dead_tree.png'
+
+Asset 'dead_tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\dead_tree.glb (240 tris, 16.1 KB)
+Building asset 'lamp_post' via generators.lamp_post:build_lamp_post ...
+11:27:34 | INFO: Starting glTF 2.0 export
+11:27:34 | INFO: Extracting primitive: LampPost
+11:27:34 | INFO: Primitives created: 2
+11:27:34 | INFO: Finished glTF 2.0 export in 0.009413719177246094 s
+00:16.110  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\lamp_post.png'
+
+Asset 'lamp_post' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\lamp_post.glb (64 tris, 6.1 KB)
+Building asset 'signpost' via generators.signpost:build_signpost ...
+11:27:35 | INFO: Starting glTF 2.0 export
+11:27:35 | INFO: Extracting primitive: Signpost
+11:27:35 | INFO: Primitives created: 2
+11:27:35 | INFO: Finished glTF 2.0 export in 0.009542226791381836 s
+00:16.329  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\signpost.png'
+
+Asset 'signpost' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\signpost.glb (64 tris, 6.1 KB)
+Building asset 'sign_board' via generators.sign_board:build_sign_board ...
+11:27:35 | INFO: Starting glTF 2.0 export
+11:27:35 | INFO: Extracting primitive: SignBoard
+11:27:35 | INFO: Primitives created: 2
+11:27:35 | INFO: Finished glTF 2.0 export in 0.00871133804321289 s
+00:16.532  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\sign_board.png'
+
+Asset 'sign_board' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\sign_board.glb (68 tris, 6.1 KB)
+Preview index written to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\index.html
+Asset generation complete.
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+
+✅ Asset generation successful.
+```
+Result: PASS — 7 `.glb` files and 7 previews + `previews/index.html` generated. Verified GLB JSON chunk materials/nodes: `tree.glb` = `DL_Trunk,DL_Canopy` / `Tree`; `library.glb` = `DL_Concrete,DL_Roof,DL_Entrance,DL_Mast,DL_Sign,DL_Window_Dark,DL_Window_Lit` / `Library` (no Tree node); `building_generic.glb` = `DL_Concrete,DL_Roof,DL_Window_Dark,DL_Window_Lit` / `BuildingGeneric`; `dead_tree.glb` = `DL_Trunk` / `DeadTree`; `lamp_post.glb` = `DL_Mast,DL_Window_Lit` / `LampPost`; `signpost.glb` = `DL_Mast,DL_Sign` / `Signpost`; `sign_board.glb` = `DL_Mast,DL_Sign` / `SignBoard`.
+
+`npm run lint` — verbatim output:
+```
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/MapData.test.js (7 tests) 4ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/EventBus.test.js (3 tests) 4ms
+ ✓ test/GameState.test.js (6 tests) 5ms
+ ✓ test/RemoteReporter.test.js (7 tests) 10ms
+ ✓ test/GlbContract.test.js (17 tests) 12ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 35ms
+ ✓ test/AestheticMaterials.test.js (9 tests) 10ms
+ ✓ test/Outline.test.js (6 tests) 10ms
+
+ Test Files  9 passed (9)
+      Tests  63 passed (63)
+   Start at  11:27:41
+   Duration  1.06s (transform 133ms, setup 0ms, collect 396ms, tests 93ms, environment 5.57s, prepare 935ms)
+```
+Result: PASS — all 63 tests pass (54 pre-existing + 7 6D.1 GLB contract tests + 2 emissive tests).
+
+### Manual visual gate (user-performed)
+`npm run dev` was not run by the agent. Visual inspection is available via `public/assets/blender/previews/index.html` or the user's dev run.
+
+### Mobile
+No mobile-specific changes in Tranche 6D.1.

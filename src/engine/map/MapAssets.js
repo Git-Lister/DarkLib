@@ -12,11 +12,13 @@ export const OUTLINE_ASSET_PATHS = new Set([
 ]);
 
 /**
- * Creates a tree mesh from the generated tree.glb asset.
+ * Loads a cached .glb scene and clones its meshes into a fresh group so each
+ * instance can be positioned independently.
+ * @param {string} assetPath
  * @returns {Promise<THREE.Group>}
  */
-export async function createTreeMesh() {
-  const scene = await loadAsset('/assets/blender/tree.glb');
+async function loadMeshGroup(assetPath) {
+  const scene = await loadAsset(assetPath);
   const group = new THREE.Group();
   scene.traverse((child) => {
     if (child.isMesh) {
@@ -27,25 +29,72 @@ export async function createTreeMesh() {
 }
 
 /**
- * Creates a building mesh. When `assetPath` is provided, loads the .glb model;
- * otherwise falls back to a BoxGeometry using a concrete toon material.
- * @param {number|string} [color] - hex color or CSS color string for fallback boxes
- * @param {string} [assetPath] - optional path to a .glb/.gltf building asset
+ * Creates a tree mesh from the generated tree.glb asset.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createTreeMesh() {
+  return loadMeshGroup('/assets/blender/tree.glb');
+}
+
+/**
+ * Creates a gnarled dead-tree mesh from dead_tree.glb.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createDeadTreeMesh() {
+  return loadMeshGroup('/assets/blender/dead_tree.glb');
+}
+
+/**
+ * Creates a lamp post mesh from lamp_post.glb.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createLampPostMesh() {
+  return loadMeshGroup('/assets/blender/lamp_post.glb');
+}
+
+/**
+ * Creates a directional signpost mesh from signpost.glb.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createSignpostMesh() {
+  return loadMeshGroup('/assets/blender/signpost.glb');
+}
+
+/**
+ * Creates a large blank sign board mesh from sign_board.glb.
+ * @returns {Promise<THREE.Group>}
+ */
+export async function createSignBoardMesh() {
+  return loadMeshGroup('/assets/blender/sign_board.glb');
+}
+
+/**
+ * Creates a building mesh. When `assetPath` is provided, loads that .glb;
+ * otherwise loads the generic campus building. A toon-shaded BoxGeometry is
+ * kept only as a last-resort catch fallback if the asset cannot be loaded.
+ * @param {number|string} [color] - hex color or CSS color string for fallback
+ * @param {string} [assetPath='/assets/blender/building_generic.glb'] - path to
+ *   a .glb/.gltf building asset
  * @returns {Promise<THREE.Object3D>}
  */
-export async function createBuildingMesh(color = EXTERIOR_PALETTE.concrete, assetPath) {
+export async function createBuildingMesh(
+  color = EXTERIOR_PALETTE.concrete,
+  assetPath = '/assets/blender/building_generic.glb'
+) {
   if (assetPath) {
-    const scene = await loadAsset(assetPath);
-    const group = new THREE.Group();
-    scene.traverse((child) => {
-      if (child.isMesh) {
-        group.add(child.clone());
-      }
-    });
-    return group;
+    try {
+      return await loadMeshGroup(assetPath);
+    } catch (error) {
+      console.warn(
+        `Failed to load building asset "${assetPath}"; using fallback box.`,
+        error
+      );
+    }
   }
 
   const geometry = new THREE.BoxGeometry(2, 4, 2);
+  // Base at y=0 so the fallback matches the generated assets' origin rule.
+  geometry.translate(0, 2, 0);
   const material = createToonMaterial(color);
   return new THREE.Mesh(geometry, material);
 }

@@ -3,6 +3,10 @@ import { MAP_NODES } from './MapData.js';
 import {
   createBuildingMesh,
   createTreeMesh,
+  createDeadTreeMesh,
+  createLampPostMesh,
+  createSignpostMesh,
+  createSignBoardMesh,
   createGroundMesh,
   disposeObject,
   OUTLINE_ASSET_PATHS
@@ -11,9 +15,13 @@ import { EXTERIOR_PALETTE } from './AestheticPalette.js';
 import { applyAestheticMaterials } from './AestheticMaterials.js';
 import PlayerController from '../player/PlayerController.js';
 
+const LIBRARY_ASSET_PATH = '/assets/blender/library.glb';
+const GENERIC_BUILDING_ASSET_PATH = '/assets/blender/building_generic.glb';
+
 /**
- * MapScene renders the flat orthographic campus map: ground, building boxes
- * (or .glb models) at node coordinates, scattered trees, and the player character.
+ * MapScene renders the flat orthographic campus map: ground, building models
+ * at node coordinates, exterior props (dead tree, lamps, signposts, sign
+ * board), scattered trees, and the player character.
  */
 export default class MapScene {
   constructor(eventBus, gameState) {
@@ -33,8 +41,9 @@ export default class MapScene {
 
   /**
    * Initialise the map scene: scene, orthographic camera (tilted 15-20 deg
-   * from top-down), lights, ground, buildings, trees, and player controller.
-   * Loads .glb assets asynchronously and applies the toon aesthetic palette.
+   * from top-down), lights, ground, buildings, exterior props, trees, and
+   * player controller. Loads .glb assets asynchronously and applies the toon
+   * aesthetic palette.
    * @param {THREE.WebGLRenderer} renderer
    * @returns {Promise<void>}
    */
@@ -71,21 +80,61 @@ export default class MapScene {
     const ground = createGroundMesh();
     this.scene.add(ground);
 
-    // Buildings at node coordinates. The library node uses the generated
-    // library.glb asset (toon + outline); all other nodes fall back to a
-    // toon-shaded BoxGeometry (no outline).
+    // Buildings at node coordinates. The library node uses the hero
+    // library.glb (toon + outline); other nodes use building_generic.glb
+    // (toon only). Both are generated with a base-centre origin at y=0.
     for (const node of MAP_NODES) {
       const assetPath = node.id === 'library'
-        ? '/assets/blender/library.glb'
-        : undefined;
-      const building = await createBuildingMesh(EXTERIOR_PALETTE.concrete, assetPath);
-      if (assetPath) {
-        applyAestheticMaterials(building, {
-          outline: OUTLINE_ASSET_PATHS.has(assetPath)
-        });
-      }
-      building.position.set(node.x, 2, node.z);
+        ? LIBRARY_ASSET_PATH
+        : GENERIC_BUILDING_ASSET_PATH;
+      const building = await createBuildingMesh(
+        EXTERIOR_PALETTE.concrete,
+        assetPath
+      );
+      applyAestheticMaterials(building, {
+        outline: OUTLINE_ASSET_PATHS.has(assetPath)
+      });
+      building.position.set(node.x, 0, node.z);
       this.scene.add(building);
+    }
+
+    // Gnarled dead tree as the hero prop beside the library.
+    const deadTree = await createDeadTreeMesh();
+    applyAestheticMaterials(deadTree, { outline: false });
+    deadTree.position.set(8.5, 0, 0.5);
+    deadTree.rotation.y = 0.7;
+    this.scene.add(deadTree);
+
+    // Large blank sign board in front of the library entrance (+Z facade).
+    const signBoard = await createSignBoardMesh();
+    applyAestheticMaterials(signBoard, { outline: false });
+    signBoard.position.set(0, 0, 9);
+    this.scene.add(signBoard);
+
+    // Lamp posts around the library / visible path lines.
+    const lampPositions = [
+      { x: -7, z: 7 },
+      { x: 7, z: 7 },
+      { x: -7, z: -7 },
+      { x: 7, z: -7 }
+    ];
+    for (const pos of lampPositions) {
+      const lamp = await createLampPostMesh();
+      applyAestheticMaterials(lamp, { outline: false });
+      lamp.position.set(pos.x, 0, pos.z);
+      this.scene.add(lamp);
+    }
+
+    // Signposts near the junctions between the library and its neighbours.
+    const signpostPositions = [
+      { x: -6.5, z: 5.5 },
+      { x: 6.5, z: -5.5 }
+    ];
+    for (const pos of signpostPositions) {
+      const signpost = await createSignpostMesh();
+      applyAestheticMaterials(signpost, { outline: false });
+      signpost.position.set(pos.x, 0, pos.z);
+      this.scene.add(signpost);
     }
 
     // Scatter a few trees (loaded from tree.glb). Toon-shaded only — no outline.
@@ -100,6 +149,7 @@ export default class MapScene {
       const tree = await createTreeMesh();
       applyAestheticMaterials(tree, { outline: false });
       tree.position.set(pos.x, 0, pos.z);
+      tree.scale.setScalar(1.4);
       this.scene.add(tree);
     }
 

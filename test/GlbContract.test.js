@@ -151,9 +151,17 @@ describe('Asset manifest schema', () => {
     expect(library.builder).toBe('generators.library:build_library');
     expect(library.category).toBe('building');
     expect(library.max_tris).toBe(3000);
-    expect(library.max_kb).toBe(500);
+    expect(library.max_kb).toBe(600);
     expect(library.materials).toEqual(
-      expect.arrayContaining(['DL_Concrete', 'DL_Roof'])
+      expect.arrayContaining([
+        'DL_Concrete',
+        'DL_Roof',
+        'DL_Window_Dark',
+        'DL_Window_Lit',
+        'DL_Entrance',
+        'DL_Sign',
+        'DL_Mast'
+      ])
     );
   });
 });
@@ -188,10 +196,17 @@ describe('library.glb contract', () => {
   const libraryAsset = manifest.assets.find((asset) => asset.id === 'library');
   const libraryGltf = readGlbJson(path.join(GLB_DIR, 'library.glb'));
 
-  it('includes DL_Concrete and DL_Roof and no tree materials', () => {
+  it('includes the 6D.1 hero materials and no tree materials', () => {
     const names = materialNames(libraryGltf);
-    expect(names).toContain('DL_Concrete');
-    expect(names).toContain('DL_Roof');
+    expect(names).toEqual(expect.arrayContaining([
+      'DL_Concrete',
+      'DL_Roof',
+      'DL_Window_Dark',
+      'DL_Window_Lit',
+      'DL_Entrance',
+      'DL_Sign',
+      'DL_Mast'
+    ]));
     expect(names).not.toContain('DL_Trunk');
     expect(names).not.toContain('DL_Canopy');
   });
@@ -214,4 +229,66 @@ describe('library.glb contract', () => {
     }
     expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
   });
+});
+
+/**
+ * Expected contract for every Tranche 6D.1 asset. Exact material sets catch
+ * stray/leaked materials between exports; node names catch stray meshes.
+ */
+const SIX_D1_CONTRACTS = [
+  { id: 'tree', node: 'Tree', materials: ['DL_Trunk', 'DL_Canopy'] },
+  {
+    id: 'library',
+    node: 'Library',
+    materials: [
+      'DL_Concrete',
+      'DL_Roof',
+      'DL_Window_Dark',
+      'DL_Window_Lit',
+      'DL_Entrance',
+      'DL_Sign',
+      'DL_Mast'
+    ]
+  },
+  {
+    id: 'building_generic',
+    node: 'BuildingGeneric',
+    materials: [
+      'DL_Concrete',
+      'DL_Roof',
+      'DL_Window_Dark',
+      'DL_Window_Lit'
+    ]
+  },
+  { id: 'dead_tree', node: 'DeadTree', materials: ['DL_Trunk'] },
+  { id: 'lamp_post', node: 'LampPost', materials: ['DL_Mast', 'DL_Window_Lit'] },
+  { id: 'signpost', node: 'Signpost', materials: ['DL_Mast', 'DL_Sign'] },
+  { id: 'sign_board', node: 'SignBoard', materials: ['DL_Sign', 'DL_Mast'] }
+];
+
+describe('Tranche 6D.1 GLB contracts', () => {
+  for (const contract of SIX_D1_CONTRACTS) {
+    it(`${contract.id}.glb has the expected materials, node and budgets`, () => {
+      const asset = manifest.assets.find((entry) => entry.id === contract.id);
+      expect(asset).toBeDefined();
+
+      const gltf = readGlbJson(path.join(GLB_DIR, asset.output));
+
+      expect(materialNames(gltf).sort()).toEqual(
+        [...contract.materials].sort()
+      );
+
+      const nodeNames = (gltf.nodes || []).map((node) => node.name || '');
+      expect(nodeNames).toContain(contract.node);
+
+      expect(totalTriangles(gltf)).toBeLessThanOrEqual(asset.max_tris);
+
+      const minYs = positionMinYs(gltf);
+      expect(minYs.length).toBeGreaterThan(0);
+      for (const minY of minYs) {
+        expect(minY).toBeGreaterThanOrEqual(-0.01);
+      }
+      expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
+    });
+  }
 });

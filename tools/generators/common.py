@@ -305,3 +305,101 @@ def write_preview_index_html(previews_dir, assets_stats):
     with open(index_path, "w", encoding="utf-8") as handle:
         handle.write(html)
     return index_path
+
+
+# --- Tranche 6D.1 shared material contract and primitive helpers -------------
+
+DL_MATERIAL_COLORS = {
+    "DL_Concrete": (0.42, 0.42, 0.39, 1.0),
+    "DL_Roof": (0.33, 0.33, 0.30, 1.0),
+    "DL_Trunk": (0.29, 0.21, 0.13, 1.0),
+    "DL_Canopy": (0.18, 0.29, 0.18, 1.0),
+    "DL_Window_Dark": (0.10, 0.12, 0.13, 1.0),
+    "DL_Window_Lit": (0.78, 0.69, 0.29, 1.0),
+    "DL_Entrance": (0.17, 0.15, 0.13, 1.0),
+    "DL_Sign": (0.85, 0.82, 0.74, 1.0),
+    "DL_Mast": (0.24, 0.24, 0.24, 1.0),
+}
+
+
+def material_for(name):
+    """Returns (or creates) a DL_* material using the shared contract colours."""
+    rgba = DL_MATERIAL_COLORS.get(name, DEFAULT_MATERIAL_RGBA)
+    return get_or_create_material(name, rgba)
+
+
+def create_box(name, size, location, material_name, rotation_z=0.0):
+    """Adds a cube primitive scaled to `size` (X, Y, Z) with a DL_* material."""
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=location)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = size
+    if rotation_z:
+        obj.rotation_euler[2] = rotation_z
+    assign_material(obj, material_for(material_name))
+    return obj
+
+
+def create_cylinder(
+    name,
+    radius,
+    depth,
+    location,
+    material_name,
+    vertices=8,
+    rotation=(0.0, 0.0, 0.0)
+):
+    """Adds a cylinder primitive with a DL_* material."""
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=vertices, radius=radius, depth=depth, location=location
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.rotation_euler = rotation
+    assign_material(obj, material_for(material_name))
+    return obj
+
+
+def create_tapered_limb(
+    name,
+    start,
+    end,
+    radius_start,
+    radius_end,
+    material_name,
+    vertices=6
+):
+    """Adds a tapered limb (truncated cone) spanning `start` to `end`."""
+    start_v = Vector(start)
+    end_v = Vector(end)
+    delta = end_v - start_v
+    length = delta.length
+    if length <= 0:
+        raise ValueError(f"Limb '{name}' has zero length")
+
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=vertices,
+        radius1=radius_start,
+        radius2=radius_end,
+        depth=length,
+        location=(start_v + end_v) / 2.0
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.rotation_euler = delta.to_track_quat('Z', 'Y').to_euler()
+    assign_material(obj, material_for(material_name))
+    return obj
+
+
+def window_is_lit(floor_index, column_index, side_index, lit_percent=30):
+    """Deterministic pseudo-random lit/dark window choice (~30% lit).
+
+    No `random` module: the same (floor, column, side) always yields the same
+    result, so regenerating assets produces identical lit-window patterns.
+    """
+    value = (
+        (floor_index + 1) * 2654435761
+        + (column_index + 1) * 40503
+        + (side_index + 1) * 2246822519
+    ) % 100
+    return value < lit_percent

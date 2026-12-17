@@ -42,6 +42,29 @@ describe('AestheticMaterials', () => {
 
       material.dispose();
     });
+
+    it('emits lit windows but leaves concrete non-emissive', () => {
+      const lit = createToonMaterial(EXTERIOR_PALETTE.window_lit, {
+        paletteKey: 'window_lit'
+      });
+      const concrete = createToonMaterial(EXTERIOR_PALETTE.concrete, {
+        paletteKey: 'concrete'
+      });
+
+      expect(lit).toBeInstanceOf(THREE.MeshToonMaterial);
+      expect(lit.emissive.getHex()).toBe(
+        new THREE.Color(EXTERIOR_PALETTE.window_lit).getHex()
+      );
+      expect(lit.emissive.getHex()).not.toBe(0x000000);
+      expect(lit.emissiveIntensity).toBeCloseTo(0.8);
+      expect(lit.paletteKey).toBeUndefined();
+
+      expect(concrete.emissive.getHex()).toBe(0x000000);
+      expect(concrete.emissiveIntensity).toBe(1);
+
+      lit.dispose();
+      concrete.dispose();
+    });
   });
 
   describe('applyAestheticMaterials', () => {
@@ -90,6 +113,33 @@ describe('AestheticMaterials', () => {
       expect(roof.material.color.getHex()).toBe(
         new THREE.Color(EXTERIOR_PALETTE.roof).getHex()
       );
+    });
+
+    it('maps DL_Window_Lit to an emissive toon material', () => {
+      const root = new THREE.Group();
+      const lit = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshLambertMaterial({ name: 'DL_Window_Lit' })
+      );
+      const dark = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshLambertMaterial({ name: 'DL_Window_Dark' })
+      );
+      root.add(lit, dark);
+
+      applyAestheticMaterials(root);
+
+      expect(lit.material).toBeInstanceOf(THREE.MeshToonMaterial);
+      expect(lit.material.color.getHex()).toBe(
+        new THREE.Color(EXTERIOR_PALETTE.window_lit).getHex()
+      );
+      expect(lit.material.emissive.getHex()).not.toBe(0x000000);
+      expect(lit.material.emissiveIntensity).toBeCloseTo(0.8);
+
+      expect(dark.material.color.getHex()).toBe(
+        new THREE.Color(EXTERIOR_PALETTE.window_dark).getHex()
+      );
+      expect(dark.material.emissive.getHex()).toBe(0x000000);
     });
 
     it('falls back to concrete when a material name is missing or unknown', () => {

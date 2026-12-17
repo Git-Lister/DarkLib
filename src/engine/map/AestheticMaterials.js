@@ -8,6 +8,12 @@ import { addInvertedHullOutline } from './Outline.js';
 const DEFAULT_GRADIENT_STEPS = 3;
 
 /**
+ * Palette keys whose toon materials emit their own colour (lit windows).
+ * Emissive materials still use MeshToonMaterial — never PBR/Standard/Physical.
+ */
+export const EMISSIVE_PALETTE_KEYS = new Set(['window_lit']);
+
+/**
  * Creates a stepped toon gradient map as a small 1D DataTexture.
  * No external image files; nearest filtering keeps the steps crisp.
  * @param {number} [steps=3] - number of shading steps
@@ -38,19 +44,33 @@ let sharedGradientMap = null;
 /**
  * Creates a flat-shaded toon material (MeshToonMaterial + stepped gradient
  * map). Never uses MeshStandardMaterial / MeshPhysicalMaterial / PBR.
+ * When `paletteKey` is in EMISSIVE_PALETTE_KEYS (e.g. lit windows), the
+ * material emits its own colour at 0.8 intensity; otherwise emissive stays
+ * black.
  * @param {number|string|THREE.Color} color
- * @param {object} [options] - additional MeshToonMaterial parameters
+ * @param {{ paletteKey?: string } & object} [options] - additional
+ *   MeshToonMaterial parameters (paletteKey is consumed, not passed through)
  * @returns {THREE.MeshToonMaterial}
  */
 export function createToonMaterial(color, options = {}) {
+  const { paletteKey, ...materialOptions } = options;
+
   if (!sharedGradientMap) {
     sharedGradientMap = createToonGradient(DEFAULT_GRADIENT_STEPS);
   }
-  return new THREE.MeshToonMaterial({
+
+  const material = new THREE.MeshToonMaterial({
     color,
     gradientMap: sharedGradientMap,
-    ...options
+    ...materialOptions
   });
+
+  if (paletteKey && EMISSIVE_PALETTE_KEYS.has(paletteKey)) {
+    material.emissive = new THREE.Color(color);
+    material.emissiveIntensity = 0.8;
+  }
+
+  return material;
 }
 
 /**
@@ -107,7 +127,7 @@ export function applyAestheticMaterials(root, { outline = false } = {}) {
     const newMaterials = sourceMaterials.map((oldMaterial) => {
       const paletteKey = resolvePaletteKey(mesh, oldMaterial);
       const color = EXTERIOR_PALETTE[paletteKey] ?? EXTERIOR_PALETTE.concrete;
-      return createToonMaterial(color);
+      return createToonMaterial(color, { paletteKey });
     });
 
     mesh.material = Array.isArray(mesh.material)
