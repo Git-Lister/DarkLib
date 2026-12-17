@@ -373,3 +373,118 @@ Result: PASS — all 31 tests pass.
 
 ### Mobile
 No mobile-specific changes in Tranche 6A.1.
+
+
+# CHANGESET — Tranche 6B
+
+## Goal
+Move loaded `.glb` assets from generic flat-shaded Lambert materials to the
+DarkLib "model village / TV prop" look: `MeshToonMaterial` with a 3-step gradient
+map, a centralised exterior palette, inverted-hull outlines on key assets only,
+and minimal material naming in the Blender generator so the engine can map parts
+to palette colours.
+
+## Files Created
+
+### New files
+- `src/engine/map/AestheticPalette.js` — exports `EXTERIOR_PALETTE` (`concrete`, `roof`, `trunk`, `canopy`, `outline`) and `MATERIAL_NAME_TO_PALETTE_KEY` mapping `DL_Concrete`/`DL_Roof`/`DL_Trunk`/`DL_Canopy` to palette keys.
+- `src/engine/map/AestheticMaterials.js` — `createToonGradient(steps = 3)` (3-step RGBA `DataTexture`, `NearestFilter` min/mag, no mipmaps, `NoColorSpace`, `needsUpdate = true`); `createToonMaterial(color, options)` (`MeshToonMaterial` with shared gradient map); `applyAestheticMaterials(root, { outline = false })` (traverses meshes, skips `userData.isOutline`, resolves `userData.paletteKey`/material name via palette, falls back to `concrete`, replaces with toon materials, disposes replaced materials after traversal, optionally adds inverted-hull outlines).
+- `src/engine/map/Outline.js` — `createOutlineMaterial(color = EXTERIOR_PALETTE.outline)` (`MeshBasicMaterial`, `BackSide`, no textures); `addInvertedHullOutline(mesh, { scale = 1.02 })` (idempotent, child shares geometry, name `${mesh.name}_Outline`, `userData.isOutline = true`, raycast disabled, scale 1.02, added to mesh).
+- `test/AestheticMaterials.test.js` — 7 tests: gradient texel count/filtering/mipmaps, `MeshToonMaterial` (not Standard/Physical), `DL_Trunk`/`DL_Canopy` and `DL_Concrete`/`DL_Roof` palette mapping, missing/unknown name fallback to concrete, disposal of replaced materials, outline only when `outline: true`.
+- `test/Outline.test.js` — 6 tests: BackSide near-black `MeshBasicMaterial` with no texture, single outline child sharing geometry at scale 1.02 with name/flag, raycast disabled, idempotency, no double-outline of an outline mesh, tree with `outline: false` gets no outline child.
+
+## Files Modified
+
+- `tools/generate_assets.py` — added `assign_placeholder_material(obj, name, color)` and assigned named placeholder materials before joining: trunk `DL_Trunk`, canopy `DL_Canopy`; library main block `DL_Concrete`, roof `DL_Roof`. Placeholder materials only, no textures and no geometry/restructuring; avoids the Blender 5.3 `use_nodes` deprecation warning via a `mat.node_tree is None` guard.
+- `src/engine/map/MapAssets.js` — removed `applyFlatShadedMaterials`; exported `OUTLINE_ASSET_PATHS = new Set(['/assets/blender/library.glb'])`; fallback `BoxGeometry` building uses `createToonMaterial(color)` with default `EXTERIOR_PALETTE.concrete` (toon only, no outline). `.glb` loading/cloning and `AssetLoader` caching/async behaviour unchanged.
+- `src/engine/map/MapScene.js` — replaced the manual Lambert override with `applyAestheticMaterials`: library (`library.glb`) gets toon + outline based on `OUTLINE_ASSET_PATHS`; trees (`tree.glb`) get toon only (`outline: false`); fallback buildings use the toon concrete material from `createBuildingMesh`; removed the ad-hoc `0x8d6e63` colour in favour of `EXTERIOR_PALETTE.concrete`.
+- `public/assets/blender/tree.glb`, `public/assets/blender/library.glb` — regenerated with `npm run generate-assets`; materials are now `DL_Trunk`, `DL_Canopy` in `tree.glb` and `DL_Concrete`, `DL_Roof` (+ the pre-existing stray Tree mesh materials `DL_Trunk`, `DL_Canopy`) in `library.glb`.
+- `docs/CHANGESET.md` — this section.
+- `opencode.json` — already pointed at the Blender MCP Ultra gateway (`blender-mcp-server`, `BLENDER_HOST=localhost`, `BLENDER_PORT=9876`, timeout 60000) at the start of this tranche; verified matches the required config, no further edit needed.
+
+## Assumptions
+- Material **names** are the contract; Blender colours are neutral placeholders and the engine replaces all materials from `EXTERIOR_PALETTE`.
+- Outlines are strictly opt-in per asset path via `OUTLINE_ASSET_PATHS`; only `library.glb` is listed. Trees and fallback boxes are toon-only.
+- A single shared 3-step gradient map is reused by all toon materials (no external image files).
+- `applyAestheticMaterials` only processes meshes, never the scene root, and skips existing outline meshes.
+- `library.glb` containing an extra `Tree` mesh is a pre-existing quirk of the original generator (`create_tree()` leaves its object in the scene and `clear_scene()` runs only once at start); left unchanged because Tranche 6B allows minimal material naming only and no geometry/restructuring.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- None. Materials use `MeshToonMaterial` with a 3-step gradient map and `MeshBasicMaterial` back-side outlines; no `MeshStandardMaterial`, `MeshPhysicalMaterial`, PBR, textures or post-processing.
+
+## Questions / Uncertainties
+- None.
+
+## Testing Notes
+
+### Desktop
+
+`npm run generate-assets` — verbatim output:
+```
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Starting headless asset generation...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+10:26:22 | INFO: Starting glTF 2.0 export
+10:26:22 | INFO: Extracting primitive: Cylinder
+10:26:22 | INFO: Primitives created: 2
+10:26:22 | INFO: Finished glTF 2.0 export in 0.015032768249511719 s
+
+Exported: \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb
+10:26:22 | INFO: Starting glTF 2.0 export
+10:26:22 | INFO: Extracting primitive: Cube
+10:26:22 | INFO: Primitives created: 2
+10:26:22 | INFO: Extracting primitive: Cylinder
+10:26:22 | INFO: Primitives created: 2
+10:26:22 | INFO: Finished glTF 2.0 export in 0.011899471282958984 s
+
+Exported: \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb
+Asset generation complete.
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+
+✅ Asset generation successful.
+```
+Result: PASS — both `.glb` files exported via the WSL wrapper with `--factory-startup`, no MCP Ultra server started. Parsing the GLB JSON confirmed `tree.glb` materials: `DL_Trunk`, `DL_Canopy`; `library.glb` materials: `DL_Concrete`, `DL_Roof`, `DL_Trunk`, `DL_Canopy`.
+
+`npm run lint` — verbatim output:
+```
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/EventBus.test.js (3 tests) 4ms
+ ✓ test/RemoteReporter.test.js (7 tests) 7ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 36ms
+ ✓ test/MapData.test.js (7 tests) 6ms
+ ✓ test/GameState.test.js (6 tests) 6ms
+ ✓ test/AestheticMaterials.test.js (7 tests) 10ms
+ ✓ test/Outline.test.js (6 tests) 9ms
+
+ Test Files  8 passed (8)
+      Tests  44 passed (44)
+   Start at  10:26:26
+   Duration  856ms (transform 131ms, setup 0ms, collect 265ms, tests 81ms, environment 3.01s, prepare 879ms)
+```
+Result: PASS — all 44 tests pass (31 pre-existing + 7 AestheticMaterials + 6 Outline).
+
+### Manual visual gate (user-performed)
+`npm run dev` was not run by the agent; the user will visually verify the library has stepped toon shading plus a dark inverted-hull silhouette, trees have toon shading without outlines, and no asset renders with `MeshStandardMaterial`/PBR.
+
+### Mobile
+No mobile-specific changes in Tranche 6B.

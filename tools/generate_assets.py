@@ -22,17 +22,35 @@ def apply_flat_shading(obj):
     for poly in obj.data.polygons:
         poly.use_smooth = False
 
+def assign_placeholder_material(obj, name, color=(0.5, 0.5, 0.5, 1.0)):
+    """Assigns a simple named placeholder material (names are the contract)."""
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name=name)
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        mat.diffuse_color = color
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if bsdf is not None:
+            base_color = bsdf.inputs.get('Base Color')
+            if base_color is not None:
+                base_color.default_value = color
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
 def create_tree():
     """Creates a low-poly Model Railway Tree."""
     # Trunk
     bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.1, depth=1.0, location=(0, 0, 0.5))
     trunk = bpy.context.active_object
     trunk.name = "Tree_Trunk"
+    assign_placeholder_material(trunk, "DL_Trunk", (0.29, 0.21, 0.13, 1.0))
     
     # Canopy
     bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.6, radius2=0.0, depth=1.5, location=(0, 0, 1.75))
     canopy = bpy.context.active_object
     canopy.name = "Tree_Canopy"
+    assign_placeholder_material(canopy, "DL_Canopy", (0.18, 0.29, 0.18, 1.0))
     
     # Join them
     bpy.ops.object.select_all(action='DESELECT')
@@ -57,6 +75,7 @@ def create_library():
     main_block = bpy.context.active_object
     main_block.scale = (4.0, 6.0, 3.0)
     main_block.name = "Library_Main"
+    assign_placeholder_material(main_block, "DL_Concrete", (0.42, 0.42, 0.39, 1.0))
     
     # Roof (Prism)
     bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=4.0, radius2=0.0, depth=1.5, location=(0, 0, 3.75))
@@ -64,6 +83,7 @@ def create_library():
     roof.scale = (1.0, 1.5, 1.0)
     roof.rotation_euler[2] = math.radians(45) # rotate to align with square base
     roof.name = "Library_Roof"
+    assign_placeholder_material(roof, "DL_Roof", (0.33, 0.33, 0.30, 1.0))
     
     # Join them
     bpy.ops.object.select_all(action='DESELECT')

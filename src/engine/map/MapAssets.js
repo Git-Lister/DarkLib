@@ -1,23 +1,15 @@
 import * as THREE from 'three';
 import { loadAsset } from './AssetLoader.js';
+import { EXTERIOR_PALETTE } from './AestheticPalette.js';
+import { createToonMaterial } from './AestheticMaterials.js';
 
 /**
- * Applies a flat-shaded MeshLambertMaterial to every mesh in `object`,
- * preserving each mesh's original colour where one is defined. Used to force
- * loaded .glb assets onto the project's flat-shaded aesthetic.
- * @param {THREE.Object3D} object
+ * Asset paths that opt in to inverted-hull outlines. Outlines are reserved
+ * for key buildings/props only — never applied to everything by default.
  */
-export function applyFlatShadedMaterials(object) {
-  object.traverse((child) => {
-    if (!child.isMesh) return;
-    const source = child.material;
-    let color = 0x8d6e63;
-    if (source && source.color && source.color.isColor) {
-      color = source.color.clone();
-    }
-    child.material = new THREE.MeshLambertMaterial({ color, flatShading: true });
-  });
-}
+export const OUTLINE_ASSET_PATHS = new Set([
+  '/assets/blender/library.glb'
+]);
 
 /**
  * Creates a tree mesh from the generated tree.glb asset.
@@ -36,12 +28,12 @@ export async function createTreeMesh() {
 
 /**
  * Creates a building mesh. When `assetPath` is provided, loads the .glb model;
- * otherwise falls back to a flat-shaded BoxGeometry.
- * @param {number|string} color - hex color or CSS color string
+ * otherwise falls back to a BoxGeometry using a concrete toon material.
+ * @param {number|string} [color] - hex color or CSS color string for fallback boxes
  * @param {string} [assetPath] - optional path to a .glb/.gltf building asset
  * @returns {Promise<THREE.Object3D>}
  */
-export async function createBuildingMesh(color, assetPath) {
+export async function createBuildingMesh(color = EXTERIOR_PALETTE.concrete, assetPath) {
   if (assetPath) {
     const scene = await loadAsset(assetPath);
     const group = new THREE.Group();
@@ -54,10 +46,7 @@ export async function createBuildingMesh(color, assetPath) {
   }
 
   const geometry = new THREE.BoxGeometry(2, 4, 2);
-  const material = new THREE.MeshLambertMaterial({
-    color,
-    flatShading: true
-  });
+  const material = createToonMaterial(color);
   return new THREE.Mesh(geometry, material);
 }
 

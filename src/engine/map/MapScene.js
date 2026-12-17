@@ -4,9 +4,11 @@ import {
   createBuildingMesh,
   createTreeMesh,
   createGroundMesh,
-  applyFlatShadedMaterials,
-  disposeObject
+  disposeObject,
+  OUTLINE_ASSET_PATHS
 } from './MapAssets.js';
+import { EXTERIOR_PALETTE } from './AestheticPalette.js';
+import { applyAestheticMaterials } from './AestheticMaterials.js';
 import PlayerController from '../player/PlayerController.js';
 
 /**
@@ -32,7 +34,7 @@ export default class MapScene {
   /**
    * Initialise the map scene: scene, orthographic camera (tilted 15-20 deg
    * from top-down), lights, ground, buildings, trees, and player controller.
-   * Loads .glb assets asynchronously and applies flat-shaded materials.
+   * Loads .glb assets asynchronously and applies the toon aesthetic palette.
    * @param {THREE.WebGLRenderer} renderer
    * @returns {Promise<void>}
    */
@@ -70,18 +72,23 @@ export default class MapScene {
     this.scene.add(ground);
 
     // Buildings at node coordinates. The library node uses the generated
-    // library.glb asset; all other nodes fall back to a BoxGeometry.
+    // library.glb asset (toon + outline); all other nodes fall back to a
+    // toon-shaded BoxGeometry (no outline).
     for (const node of MAP_NODES) {
       const assetPath = node.id === 'library'
         ? '/assets/blender/library.glb'
         : undefined;
-      const building = await createBuildingMesh(0x8d6e63, assetPath);
-      applyFlatShadedMaterials(building);
+      const building = await createBuildingMesh(EXTERIOR_PALETTE.concrete, assetPath);
+      if (assetPath) {
+        applyAestheticMaterials(building, {
+          outline: OUTLINE_ASSET_PATHS.has(assetPath)
+        });
+      }
       building.position.set(node.x, 2, node.z);
       this.scene.add(building);
     }
 
-    // Scatter a few trees (loaded from tree.glb).
+    // Scatter a few trees (loaded from tree.glb). Toon-shaded only — no outline.
     const treePositions = [
       { x: -14, z: -8 },
       { x: 14, z: -12 },
@@ -91,7 +98,7 @@ export default class MapScene {
     ];
     for (const pos of treePositions) {
       const tree = await createTreeMesh();
-      applyFlatShadedMaterials(tree);
+      applyAestheticMaterials(tree, { outline: false });
       tree.position.set(pos.x, 0, pos.z);
       this.scene.add(tree);
     }
