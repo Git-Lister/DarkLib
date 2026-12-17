@@ -1,109 +1,153 @@
-import bpy
-import sys
+"""DarkLib asset generator orchestrator.
+
+Run headlessly through Blender:
+    blender -b --factory-startup --python-exit-code 1 -P tools/generate_assets.py -- public/assets/blender
+
+Loads tools/asset_manifest.json, builds each asset in an isolated empty scene,
+finalizes transforms (base-centre origin), validates materials and budgets,
+exports .glb files, renders preview PNGs and writes previews/index.html.
+"""
+
+import importlib
+import json
 import os
-import math
+import sys
 
-# Get the output directory from command line arguments (after the --)
-argv = sys.argv
-argv = argv[argv.index("--") + 1:] if "--" in argv else []
-output_dir = argv[0] if argv else "public/assets/blender"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 
-# Ensure absolute path
-output_dir = os.path.abspath(output_dir)
-if not os.path.exists(output_dir):
-    os.makedirs(output_dir)
+from generators.common import (  # noqa: E402
+    check_budget,
+    clear_scene,
+    export_glb,
+    finalize_asset,
+    render_preview,
+    write_preview_index_html
+)
 
-def clear_scene():
-    """Clears the default Blender scene."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+MANIFEST_PATH = os.path.join(SCRIPT_DIR, "asset_manifest.json")
 
-def apply_flat_shading(obj):
-    """Applies flat shading to the object."""
-    for poly in obj.data.polygons:
-        poly.use_smooth = False
 
-def assign_placeholder_material(obj, name, color=(0.5, 0.5, 0.5, 1.0)):
-    """Assigns a simple named placeholder material (names are the contract)."""
-    mat = bpy.data.materials.get(name)
-    if mat is None:
-        mat = bpy.data.materials.new(name=name)
-        if mat.node_tree is None:
-            mat.use_nodes = True
-        mat.diffuse_color = color
-        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if bsdf is not None:
-            base_color = bsdf.inputs.get('Base Color')
-            if base_color is not None:
-                base_color.default_value = color
-    obj.data.materials.clear()
-    obj.data.materials.append(mat)
+def load_manifest(path=MANIFEST_PATH):
+    """Loads the asset manifest JSON."""
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
 
-def create_tree():
-    """Creates a low-poly Model Railway Tree."""
-    # Trunk
-    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.1, depth=1.0, location=(0, 0, 0.5))
-    trunk = bpy.context.active_object
-    trunk.name = "Tree_Trunk"
-    assign_placeholder_material(trunk, "DL_Trunk", (0.29, 0.21, 0.13, 1.0))
-    
-    # Canopy
-    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.6, radius2=0.0, depth=1.5, location=(0, 0, 1.75))
-    canopy = bpy.context.active_object
-    canopy.name = "Tree_Canopy"
-    assign_placeholder_material(canopy, "DL_Canopy", (0.18, 0.29, 0.18, 1.0))
-    
-    # Join them
-    bpy.ops.object.select_all(action='DESELECT')
-    trunk.select_set(True)
-    canopy.select_set(True)
-    bpy.context.view_layer.objects.active = trunk
-    bpy.ops.object.join()
-    
-    tree = bpy.context.active_object
-    tree.name = "Tree"
-    apply_flat_shading(tree)
-    
-    # Export
-    export_path = os.path.join(output_dir, "tree.glb")
-    bpy.ops.export_scene.gltf(filepath=export_path, export_format='GLB')
-    print(f"Exported: {export_path}")
 
-def create_library():
-    """Creates a low-poly Library Building."""
-    # Main block
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1.5))
-    main_block = bpy.context.active_object
-    main_block.scale = (4.0, 6.0, 3.0)
-    main_block.name = "Library_Main"
-    assign_placeholder_material(main_block, "DL_Concrete", (0.42, 0.42, 0.39, 1.0))
-    
-    # Roof (Prism)
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=4.0, radius2=0.0, depth=1.5, location=(0, 0, 3.75))
-    roof = bpy.context.active_object
-    roof.scale = (1.0, 1.5, 1.0)
-    roof.rotation_euler[2] = math.radians(45) # rotate to align with square base
-    roof.name = "Library_Roof"
-    assign_placeholder_material(roof, "DL_Roof", (0.33, 0.33, 0.30, 1.0))
-    
-    # Join them
-    bpy.ops.object.select_all(action='DESELECT')
-    main_block.select_set(True)
-    roof.select_set(True)
-    bpy.context.view_layer.objects.active = main_block
-    bpy.ops.object.join()
-    
-    lib = bpy.context.active_object
-    lib.name = "Library"
-    apply_flat_shading(lib)
-    
-    # Export
-    export_path = os.path.join(output_dir, "library.glb")
-    bpy.ops.export_scene.gltf(filepath=export_path, export_format='GLB')
-    print(f"Exported: {export_path}")
+def resolve_builder(builder_spec):
+    """Resolves a 'generators.<module>:<func>' builder string to a callable."""
+    if ":" not in builder_spec:
+        raise ValueError(
+            f"Invalid builder spec '{builder_spec}' (expected 'module:function')"
+        )
+    module_name, func_name = builder_spec.split(":", 1)
+    module = importlib.import_module(module_name)
+    builder = getattr(module, func_name, None)
+    if builder is None or not callable(builder):
+        raise AttributeError(f"Builder '{builder_spec}' not found")
+    return builder
+
+
+def validate_materials(obj, asset_cfg, prefix="DL_"):
+    """Validates all mesh materials use the prefix and required list is present."""
+    material_names = []
+    for slot in obj.material_slots:
+        if slot.material is not None:
+            material_names.append(slot.material.name)
+    unique_names = sorted(set(material_names))
+
+    if not unique_names:
+        raise ValueError(f"Asset '{asset_cfg.get('id')}' has no materials")
+
+    invalid = [name for name in unique_names if not name.startswith(prefix)]
+    if invalid:
+        raise ValueError(
+            f"Asset '{asset_cfg.get('id')}' has materials violating "
+            f"'{prefix}*' contract: {invalid}"
+        )
+
+    missing = [
+        name for name in asset_cfg.get("materials", [])
+        if name not in unique_names
+    ]
+    if missing:
+        raise ValueError(
+            f"Asset '{asset_cfg.get('id')}' is missing required materials: {missing}"
+        )
+    return unique_names
+
+
+def main():
+    argv = sys.argv
+    argv = argv[argv.index("--") + 1:] if "--" in argv else []
+    output_dir = argv[0] if argv else "public/assets/blender"
+    output_dir = os.path.abspath(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
+
+    previews_dir = os.path.join(output_dir, "previews")
+    os.makedirs(previews_dir, exist_ok=True)
+
+    manifest = load_manifest()
+    material_contract = manifest.get("material_contract", {})
+    prefix = material_contract.get("prefix", "DL_")
+    assets = manifest.get("assets", [])
+    if not assets:
+        raise ValueError("Manifest has no assets to generate")
+
+    assets_stats = []
+    print(
+        f"Loaded manifest v{manifest.get('version')} "
+        f"with {len(assets)} asset(s)"
+    )
+
+    for asset_cfg in assets:
+        asset_id = asset_cfg["id"]
+        builder_spec = asset_cfg["builder"]
+        output_path = os.path.join(output_dir, asset_cfg["output"])
+
+        print(f"Building asset '{asset_id}' via {builder_spec} ...")
+        clear_scene()
+        builder = resolve_builder(builder_spec)
+        obj = builder()
+        if obj is None:
+            raise RuntimeError(
+                f"Builder '{builder_spec}' returned no object for '{asset_id}'"
+            )
+
+        finalize_asset(obj)
+        material_names = validate_materials(obj, asset_cfg, prefix=prefix)
+
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        check_budget(obj, asset_cfg, output_path)
+        export_glb(obj, output_path)
+        stats = check_budget(obj, asset_cfg, output_path)
+
+        preview_name = f"{asset_id}.png"
+        preview_path = os.path.join(previews_dir, preview_name)
+        if not render_preview(obj, preview_path, asset_cfg):
+            preview_name = None
+
+        stats.update({
+            "id": asset_id,
+            "output": asset_cfg["output"],
+            "materials": material_names,
+            "preview": preview_name,
+        })
+        assets_stats.append(stats)
+        print(
+            f"Asset '{asset_id}' exported to {output_path} "
+            f"({stats['triangles']} tris, {stats['file_kb']:.1f} KB)"
+        )
+
+    write_preview_index_html(previews_dir, assets_stats)
+    print(f"Preview index written to {os.path.join(previews_dir, 'index.html')}")
+    print("Asset generation complete.")
+
 
 if __name__ == "__main__":
-    print("Starting headless asset generation...")
-    clear_scene()
-    create_tree()
-    create_library()
-    print("Asset generation complete.")
+    try:
+        main()
+    except Exception as exc:
+        print(f"Asset generation failed: {exc}", file=sys.stderr)
+        raise

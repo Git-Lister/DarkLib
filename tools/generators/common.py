@@ -1,0 +1,307 @@
+"""Shared helpers for DarkLib Blender asset generators."""
+
+import math
+import os
+
+import bpy
+from mathutils import Vector
+
+DEFAULT_MATERIAL_RGBA = (0.5, 0.5, 0.5, 1.0)
+
+
+def clear_scene():
+    """Resets Blender to an empty factory scene, isolating each asset build."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def apply_flat_shading(obj):
+    """Disables smooth shading on every polygon of the object."""
+    for poly in obj.data.polygons:
+        poly.use_smooth = False
+
+
+def create_dl_material(name, rgba=DEFAULT_MATERIAL_RGBA):
+    """Creates a simple Principled BSDF placeholder material named DL_*."""
+    if not name.startswith("DL_"):
+        raise ValueError(f"Material name '{name}' must start with 'DL_'")
+
+    mat = bpy.data.materials.new(name=name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    mat.diffuse_color = rgba
+
+    bsdf = next(
+        (node for node in mat.node_tree.nodes if node.type == 'BSDF_PRINCIPLED'),
+        None
+    )
+    if bsdf is not None:
+        base_color = bsdf.inputs.get('Base Color')
+        if base_color is not None:
+            base_color.default_value = rgba
+        roughness = bsdf.inputs.get('Roughness')
+        if roughness is not None:
+            roughness.default_value = 1.0
+        metallic = bsdf.inputs.get('Metallic')
+        if metallic is not None:
+            metallic.default_value = 0.0
+    return mat
+
+
+def get_or_create_material(name, rgba=DEFAULT_MATERIAL_RGBA):
+    """Returns an existing DL_* material or creates it if missing."""
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = create_dl_material(name, rgba)
+    return mat
+
+
+def assign_material(obj, mat):
+    """Assigns a single material to the object, replacing any existing slots."""
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+
+def join_objects(objs, name):
+    """Joins objects into the first one, names the result and returns it."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    joined = bpy.context.active_object
+    joined.name = name
+    if joined.data is not None:
+        joined.data.name = name
+    return joined
+
+
+def _world_bbox(obj):
+    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    min_v = Vector((
+        min(c.x for c in corners),
+        min(c.y for c in corners),
+        min(c.z for c in corners)
+    ))
+    max_v = Vector((
+        max(c.x for c in corners),
+        max(c.y for c in corners),
+        max(c.z for c in corners)
+    ))
+    return min_v, max_v
+
+
+def finalize_asset(obj):
+    """Applies rotation/scale and shifts geometry so the base centre is at the
+    origin: bbox XY centre at 0 and min Z at 0 (Blender Z-up). The exported
+    glTF (Y-up) therefore has its base at Y ~= 0 with origin at base centre."""
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.context.view_layer.update()
+
+    min_v, max_v = _world_bbox(obj)
+    obj.location.x += -((min_v.x + max_v.x) / 2.0)
+    obj.location.y += -((min_v.y + max_v.y) / 2.0)
+    obj.location.z += -min_v.z
+    bpy.context.view_layer.update()
+
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+    bpy.context.view_layer.update()
+
+    min_v, max_v = _world_bbox(obj)
+    return {"min": tuple(min_v), "max": tuple(max_v)}
+
+
+def count_triangles(obj):
+    """Counts triangles in the object's mesh data."""
+    mesh = obj.data
+    if mesh is None:
+        return 0
+    return sum(max(len(poly.vertices) - 2, 0) for poly in mesh.polygons)
+
+
+def check_budget(obj, cfg, filepath):
+    """Enforces triangle and (when the file exists) file-size budgets."""
+    asset_id = cfg.get("id", getattr(obj, "name", "asset"))
+    triangles = count_triangles(obj)
+    max_tris = cfg.get("max_tris")
+    if max_tris is not None and triangles > max_tris:
+        raise ValueError(
+            f"Asset '{asset_id}' exceeds triangle budget: {triangles} > {max_tris}"
+        )
+
+    file_kb = 0.0
+    max_kb = cfg.get("max_kb")
+    if filepath and os.path.exists(filepath):
+        file_kb = os.path.getsize(filepath) / 1024.0
+        if max_kb is not None and file_kb > max_kb:
+            raise ValueError(
+                f"Asset '{asset_id}' exceeds file-size budget: "
+                f"{file_kb:.1f} KB > {max_kb} KB"
+            )
+
+    return {
+        "triangles": triangles,
+        "max_tris": max_tris,
+        "file_kb": file_kb,
+        "max_kb": max_kb,
+    }
+
+
+def export_glb(obj, path):
+    """Exports only the given object to a binary .glb file."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(
+        filepath=path,
+        export_format='GLB',
+        use_selection=True
+    )
+    return path
+
+
+def render_preview(obj, path, asset_cfg):
+    """Renders a 512x512 orthographic 3/4 preview PNG. Tries Workbench first,
+    then Cycles CPU with low samples. Never raises: warns and returns False."""
+    scene = bpy.context.scene
+    camera_obj = None
+    light_obj = None
+    asset_id = asset_cfg.get("id", getattr(obj, "name", "asset"))
+
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+
+        min_v, max_v = _world_bbox(obj)
+        center = (min_v + max_v) / 2.0
+        size = max((max_v - min_v).length, 0.001)
+
+        cam_data = bpy.data.cameras.new("DL_PreviewCamera")
+        cam_data.type = 'ORTHO'
+        cam_data.ortho_scale = size * 1.3
+        camera_obj = bpy.data.objects.new("DL_PreviewCamera", cam_data)
+        bpy.context.collection.objects.link(camera_obj)
+
+        direction = Vector((1.0, -1.0, 0.85)).normalized()
+        camera_obj.location = center + direction * (size * 4.0)
+        look = center - camera_obj.location
+        camera_obj.rotation_euler = look.to_track_quat('-Z', 'Y').to_euler()
+        scene.camera = camera_obj
+
+        light_data = bpy.data.lights.new("DL_PreviewSun", type='SUN')
+        light_data.energy = 3.0
+        light_obj = bpy.data.objects.new("DL_PreviewSun", light_data)
+        bpy.context.collection.objects.link(light_obj)
+        light_obj.rotation_euler = (math.radians(55), 0.0, math.radians(35))
+
+        scene.render.resolution_x = 512
+        scene.render.resolution_y = 512
+        scene.render.resolution_percentage = 100
+        scene.render.image_settings.file_format = 'PNG'
+        scene.render.film_transparent = False
+        scene.render.filepath = path
+
+        # Prefer Workbench; fall back to Cycles CPU if Workbench fails headless.
+        try:
+            scene.render.engine = 'BLENDER_WORKBENCH'
+            bpy.ops.render.render(write_still=True)
+            return True
+        except Exception as wb_exc:
+            print(f"Preview Workbench render failed for {asset_id}: {wb_exc}")
+
+        try:
+            scene.render.engine = 'CYCLES'
+            scene.cycles.device = 'CPU'
+            scene.cycles.samples = 8
+            bpy.ops.render.render(write_still=True)
+            return True
+        except Exception as cyc_exc:
+            print(f"Preview Cycles render failed for {asset_id}: {cyc_exc}")
+            return False
+    except Exception as exc:
+        print(f"Preview render unavailable for {asset_id}: {exc}")
+        return False
+    finally:
+        try:
+            if camera_obj is not None:
+                bpy.data.objects.remove(camera_obj, do_unlink=True)
+            if light_obj is not None:
+                bpy.data.objects.remove(light_obj, do_unlink=True)
+        except Exception:
+            pass
+
+
+def write_preview_index_html(previews_dir, assets_stats):
+    """Writes previews/index.html summarizing previews, budgets and materials."""
+    os.makedirs(previews_dir, exist_ok=True)
+
+    rows = []
+    for stat in assets_stats:
+        asset_id = stat.get("id", "asset")
+        preview = stat.get("preview")
+        if preview:
+            preview_cell = (
+                f'<a href="{preview}"><img src="{preview}" alt="{asset_id} preview" '
+                f'width="256" height="256" /></a>'
+            )
+        else:
+            preview_cell = '<span class="missing">preview unavailable</span>'
+
+        output = stat.get("output", "")
+        if output:
+            output_link = (
+                f'<a href="../{os.path.basename(output)}">{asset_id}</a>'
+            )
+        else:
+            output_link = asset_id
+
+        materials = ", ".join(stat.get("materials", []))
+        rows.append(
+            "<tr>"
+            f"<td>{output_link}</td>"
+            f"<td>{preview_cell}</td>"
+            f"<td>{stat.get('triangles', 0)} / {stat.get('max_tris', 0)}</td>"
+            f"<td>{stat.get('file_kb', 0.0):.1f} / {stat.get('max_kb', 0)} KB</td>"
+            f"<td>{materials}</td>"
+            "</tr>"
+        )
+    rows_html = "\n".join(rows)
+
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DarkLib — Asset Previews</title>
+<style>
+  body {{ background: #111; color: #d8d4c8; font-family: "Courier New", Courier, monospace; margin: 24px; }}
+  h1 {{ font-size: 20px; letter-spacing: 1px; }}
+  table {{ border-collapse: collapse; width: 100%; }}
+  th, td {{ border: 1px solid #444; padding: 8px; vertical-align: top; text-align: left; }}
+  th {{ background: #1c1c1c; }}
+  img {{ display: block; background: #000; border: 1px solid #333; }}
+  a {{ color: #c9b458; }}
+  .missing {{ color: #a55; }}
+</style>
+</head>
+<body>
+<h1>DARKLIB — ASSET PREVIEWS</h1>
+<table>
+<thead>
+<tr><th>Asset</th><th>Preview (512x512)</th><th>Triangles</th><th>File size</th><th>Materials</th></tr>
+</thead>
+<tbody>
+{rows_html}
+</tbody>
+</table>
+</body>
+</html>
+"""
+
+    index_path = os.path.join(previews_dir, "index.html")
+    with open(index_path, "w", encoding="utf-8") as handle:
+        handle.write(html)
+    return index_path

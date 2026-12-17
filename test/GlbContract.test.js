@@ -1,0 +1,217 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MANIFEST_PATH = path.join(ROOT, 'tools', 'asset_manifest.json');
+const GLB_DIR = path.join(ROOT, 'public', 'assets', 'blender');
+
+const GLB_MAGIC = 0x46546c67;
+const GLB_CHUNK_JSON = 0x4e4f534a;
+const GL_TRIANGLES = 4;
+
+const REQUIRED_ASSET_FIELDS = [
+  'id',
+  'output',
+  'builder',
+  'category',
+  'max_tris',
+  'max_kb',
+  'materials',
+  'description'
+];
+
+const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+
+/**
+ * Parses the JSON chunk of a binary glTF (.glb) file.
+ * @param {string} filePath
+ * @returns {object}
+ */
+function readGlbJson(filePath) {
+  const buffer = fs.readFileSync(filePath);
+  expect(buffer.length).toBeGreaterThanOrEqual(12);
+  expect(buffer.readUInt32LE(0)).toBe(GLB_MAGIC);
+  expect(buffer.readUInt32LE(4)).toBe(2);
+
+  const totalLength = buffer.readUInt32LE(8);
+  expect(totalLength).toBeLessThanOrEqual(buffer.length);
+
+  let offset = 12;
+  while (offset + 8 <= totalLength) {
+    const chunkLength = buffer.readUInt32LE(offset);
+    const chunkType = buffer.readUInt32LE(offset + 4);
+    const dataStart = offset + 8;
+    if (chunkType === GLB_CHUNK_JSON) {
+      return JSON.parse(
+        buffer.subarray(dataStart, dataStart + chunkLength).toString('utf8')
+      );
+    }
+    offset = dataStart + chunkLength;
+  }
+  throw new Error(`No JSON chunk found in ${filePath}`);
+}
+
+function materialNames(gltf) {
+  return (gltf.materials || []).map((material) => material.name || '');
+}
+
+function totalTriangles(gltf) {
+  let triangles = 0;
+  for (const mesh of gltf.meshes || []) {
+    for (const primitive of mesh.primitives || []) {
+      const mode = primitive.mode === undefined ? GL_TRIANGLES : primitive.mode;
+      if (mode !== GL_TRIANGLES) continue;
+      const accessorIndex = primitive.indices !== undefined
+        ? primitive.indices
+        : primitive.attributes.POSITION;
+      const accessor = (gltf.accessors || [])[accessorIndex];
+      if (accessor) {
+        triangles += Math.floor(accessor.count / 3);
+      }
+    }
+  }
+  return triangles;
+}
+
+function positionMinYs(gltf) {
+  const minYs = [];
+  for (const mesh of gltf.meshes || []) {
+    for (const primitive of mesh.primitives || []) {
+      const posIndex = primitive.attributes && primitive.attributes.POSITION;
+      if (posIndex === undefined) continue;
+      const accessor = (gltf.accessors || [])[posIndex];
+      if (accessor && Array.isArray(accessor.min) && accessor.min.length >= 2) {
+        minYs.push(accessor.min[1]);
+      }
+    }
+  }
+  return minYs;
+}
+
+describe('Asset manifest schema', () => {
+  it('declares version 1 and a DL_* material/texture contract', () => {
+    expect(manifest.version).toBe(1);
+
+    const contract = manifest.material_contract;
+    expect(contract).toBeDefined();
+    expect(contract.prefix).toBe('DL_');
+    expect(contract.materials).toBeTypeOf('object');
+    for (const [name, definition] of Object.entries(contract.materials)) {
+      expect(name.startsWith('DL_')).toBe(true);
+      expect(Array.isArray(definition.base_color)).toBe(true);
+      expect(definition.base_color.length).toBe(4);
+    }
+
+    expect(contract.texture_rules).toMatchObject({
+      min_size_px: 512,
+      max_size_px: 1024,
+      filter: 'linear',
+      embed_in_glb: true
+    });
+  });
+
+  it('has a non-empty assets array with required fields, DL_* materials and positive budgets', () => {
+    expect(Array.isArray(manifest.assets)).toBe(true);
+    expect(manifest.assets.length).toBeGreaterThan(0);
+
+    for (const asset of manifest.assets) {
+      for (const field of REQUIRED_ASSET_FIELDS) {
+        expect(asset[field], `${asset.id || 'asset'} missing ${field}`).toBeDefined();
+      }
+      expect(typeof asset.id).toBe('string');
+      expect(asset.id.length).toBeGreaterThan(0);
+      expect(typeof asset.output).toBe('string');
+      expect(asset.builder).toMatch(/^generators\.[A-Za-z0-9_]+:[A-Za-z0-9_]+$/);
+      expect(asset.max_tris).toBeGreaterThan(0);
+      expect(asset.max_kb).toBeGreaterThan(0);
+      expect(Array.isArray(asset.materials)).toBe(true);
+      expect(asset.materials.length).toBeGreaterThan(0);
+      for (const name of asset.materials) {
+        expect(name.startsWith('DL_')).toBe(true);
+      }
+    }
+  });
+
+  it('includes tree and library budgets per spec', () => {
+    const tree = manifest.assets.find((asset) => asset.id === 'tree');
+    const library = manifest.assets.find((asset) => asset.id === 'library');
+
+    expect(tree).toBeDefined();
+    expect(tree.output).toBe('tree.glb');
+    expect(tree.builder).toBe('generators.tree:build_tree');
+    expect(tree.category).toBe('prop');
+    expect(tree.max_tris).toBe(60);
+    expect(tree.max_kb).toBe(100);
+    expect(tree.materials).toEqual(expect.arrayContaining(['DL_Trunk', 'DL_Canopy']));
+
+    expect(library).toBeDefined();
+    expect(library.output).toBe('library.glb');
+    expect(library.builder).toBe('generators.library:build_library');
+    expect(library.category).toBe('building');
+    expect(library.max_tris).toBe(3000);
+    expect(library.max_kb).toBe(500);
+    expect(library.materials).toEqual(
+      expect.arrayContaining(['DL_Concrete', 'DL_Roof'])
+    );
+  });
+});
+
+describe('tree.glb contract', () => {
+  const treeAsset = manifest.assets.find((asset) => asset.id === 'tree');
+  const treeGltf = readGlbJson(path.join(GLB_DIR, 'tree.glb'));
+
+  it('includes DL_Trunk and DL_Canopy and no building materials', () => {
+    const names = materialNames(treeGltf);
+    expect(names).toContain('DL_Trunk');
+    expect(names).toContain('DL_Canopy');
+    expect(names).not.toContain('DL_Concrete');
+    expect(names).not.toContain('DL_Roof');
+  });
+
+  it('stays within the manifest triangle budget', () => {
+    expect(totalTriangles(treeGltf)).toBeLessThanOrEqual(treeAsset.max_tris);
+  });
+
+  it('has base-centre origin with min Y near zero (glTF Y-up)', () => {
+    const minYs = positionMinYs(treeGltf);
+    expect(minYs.length).toBeGreaterThan(0);
+    for (const minY of minYs) {
+      expect(minY).toBeGreaterThanOrEqual(-0.01);
+    }
+    expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
+  });
+});
+
+describe('library.glb contract', () => {
+  const libraryAsset = manifest.assets.find((asset) => asset.id === 'library');
+  const libraryGltf = readGlbJson(path.join(GLB_DIR, 'library.glb'));
+
+  it('includes DL_Concrete and DL_Roof and no tree materials', () => {
+    const names = materialNames(libraryGltf);
+    expect(names).toContain('DL_Concrete');
+    expect(names).toContain('DL_Roof');
+    expect(names).not.toContain('DL_Trunk');
+    expect(names).not.toContain('DL_Canopy');
+  });
+
+  it('contains no Tree node (stray-mesh regression)', () => {
+    const nodeNames = (libraryGltf.nodes || []).map((node) => node.name || '');
+    expect(nodeNames.length).toBeGreaterThan(0);
+    expect(nodeNames.some((name) => /tree/i.test(name))).toBe(false);
+  });
+
+  it('stays within the manifest triangle budget', () => {
+    expect(totalTriangles(libraryGltf)).toBeLessThanOrEqual(libraryAsset.max_tris);
+  });
+
+  it('has base-centre origin with min Y near zero (glTF Y-up)', () => {
+    const minYs = positionMinYs(libraryGltf);
+    expect(minYs.length).toBeGreaterThan(0);
+    for (const minY of minYs) {
+      expect(minY).toBeGreaterThanOrEqual(-0.01);
+    }
+    expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
+  });
+});

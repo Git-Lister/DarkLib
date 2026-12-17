@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "material_contract": {
+    "prefix": "DL_",
+    "materials": {
+      "DL_Concrete": { "base_color": [0.42, 0.42, 0.39, 1.0] },
+      "DL_Roof": { "base_color": [0.33, 0.33, 0.30, 1.0] },
+      "DL_Trunk": { "base_color": [0.29, 0.21, 0.13, 1.0] },
+      "DL_Canopy": { "base_color": [0.18, 0.29, 0.18, 1.0] }
+    },
+    "texture_rules": {
+      "min_size_px": 512,
+      "max_size_px": 1024,
+      "filter": "linear",
+      "embed_in_glb": true
+    }
+  },
+  "assets": [
+    {
+      "id": "tree",
+      "output": "tree.glb",
+      "builder": "generators.tree:build_tree",
+      "category": "prop",
+      "max_tris": 60,
+      "max_kb": 100,
+      "materials": ["DL_Trunk", "DL_Canopy"],
+      "description": "Low-poly model-railway tree: brown trunk (DL_Trunk) and flat green canopy (DL_Canopy)."
+    },
+    {
+      "id": "library",
+      "output": "library.glb",
+      "builder": "generators.library:build_library",
+      "category": "building",
+      "max_tris": 3000,
+      "max_kb": 500,
+      "materials": ["DL_Concrete", "DL_Roof"],
+      "description": "Low-poly library building: concrete main block (DL_Concrete) and prism roof (DL_Roof)."
+    }
+  ]
+}

@@ -488,3 +488,120 @@ Result: PASS — all 44 tests pass (31 pre-existing + 7 AestheticMaterials + 6 O
 
 ### Mobile
 No mobile-specific changes in Tranche 6B.
+
+
+# CHANGESET — Tranche 6C
+
+## Goal
+Replace the monolithic `tools/generate_assets.py` with a modular, manifest-driven
+generator with strict scene isolation, `DL_*` material/texture contracts,
+triangle/file-size budgets, origin-at-base-centre transforms, and headless
+preview PNG/contact-sheet generation. Fix the 6B stray-mesh bug so `library.glb`
+contains no Tree node.
+
+## Files Created
+
+### New files
+- `tools/asset_manifest.json` — `version: 1`; `material_contract` (prefix `DL_`, placeholder material base_colors, `texture_rules` 512–1024px linear embedded); `assets` entries for `tree` (`generators.tree:build_tree`, prop, 60 tris, 100 KB, `DL_Trunk`/`DL_Canopy`) and `library` (`generators.library:build_library`, building, 3000 tris, 500 KB, `DL_Concrete`/`DL_Roof`).
+- `tools/generators/__init__.py` — package docstring for the generator modules.
+- `tools/generators/common.py` — `clear_scene`, `apply_flat_shading`, `create_dl_material` (Principled BSDF, roughness 1.0, metallic 0.0), `get_or_create_material`, `assign_material`, `join_objects`, `finalize_asset` (apply rotation/scale, centre bbox XY at 0, min Z at 0, apply location), `count_triangles`, `check_budget`, `export_glb` (`use_selection=True`), `render_preview` (512x512 orthographic 3/4, Workbench then Cycles CPU 8 samples, warnings only), `write_preview_index_html`.
+- `tools/generators/tree.py` — `build_tree()`: trunk (`DL_Trunk`) + canopy (`DL_Canopy`) assigned before join, joined/named `Tree`, flat shaded.
+- `tools/generators/library.py` — `build_library()`: main block (`DL_Concrete`) + roof (`DL_Roof`) assigned before join, joined/named `Library`, flat shaded.
+- `docs/ASSET-PIPELINE.md` — manifest fields, adding an asset, `DL_*` contract and base colours, texture rules, budgets/origin rule, preview generation and `npm run generate-assets` usage (including WSL wrapper `--factory-startup` and relative paths).
+- `test/GlbContract.test.js` — 10 pure-Node tests: manifest schema/budgets/materials, `readGlbJson()` GLB header/chunk parser, `tree.glb` materials/triangles/base-centre minY, `library.glb` materials/no-Tree-node/triangles/base-centre minY.
+- `public/assets/blender/previews/tree.png`, `public/assets/blender/previews/library.png`, `public/assets/blender/previews/index.html` — generated 512x512 headless previews and contact sheet.
+
+## Files Modified
+
+- `tools/generate_assets.py` — replaced monolithic script with manifest-driven orchestrator: parses args after `--`, loads manifest, per asset clears scene → resolves/imports builder → builds → `finalize_asset` → validates `DL_*`/required materials → `check_budget` → `export_glb` → `check_budget` (incl. file size) → `render_preview` → collects stats; writes `previews/index.html`; prints summary and `Asset generation complete.`; re-raises on failure (non-zero via `--python-exit-code 1`).
+- `docs/tranches/Tranche-6C.md` — replaced placeholder with the full Tranche 6C spec.
+- `public/assets/blender/tree.glb`, `public/assets/blender/library.glb` — regenerated. `library.glb` now contains only node/mesh `Library` with `DL_Concrete`/`DL_Roof` (stray `Tree` node/mesh and `DL_Trunk`/`DL_Canopy` materials removed); `tree.glb` has node/mesh `Tree` with `DL_Trunk`/`DL_Canopy`.
+- `docs/CHANGESET.md` — this section.
+
+## Assumptions
+- Scene isolation is achieved by `clear_scene()` (`read_factory_settings(use_empty=True)`) before each asset plus `export_glb(..., use_selection=True)`, guaranteeing no stray objects leak between exports.
+- `finalize_asset` bakes Blender Z-up base-centre origin; glTF export converts to Y-up, so exported POSITION accessor min Y is ~0 (verified: tree accessors 0/1, library accessors 0/3).
+- Preview rendering runs after export so cameras/lights never enter the `.glb`. Workbench succeeded headlessly in this environment; Cycles CPU 8-sample fallback remains for environments where Workbench fails. Preview failures are warnings only and non-fatal.
+- Material colours in the manifest/builders remain placeholders; engine material names (`DL_Trunk`, `DL_Canopy`, `DL_Concrete`, `DL_Roof`) and `src/engine/map/` toon/outline code are unchanged.
+- `tools/generate_assets.js` (WSL wrapper) was not modified; expected outputs `tree.glb` and `library.glb` are unchanged.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- None. Generator enforces budgets, flat shading, embedded/no textures yet and base-centre origin; previews are documentation/tooling only.
+
+## Questions / Uncertainties
+- None.
+
+## Testing Notes
+
+### Desktop
+
+`npm run generate-assets` — verbatim output:
+```
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Loaded manifest v1 with 2 asset(s)
+Building asset 'tree' via generators.tree:build_tree ...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+10:46:47 | INFO: Starting glTF 2.0 export
+10:46:47 | INFO: Extracting primitive: Tree
+10:46:47 | INFO: Primitives created: 2
+10:46:47 | INFO: Finished glTF 2.0 export in 0.08296895027160645 s
+00:07.844  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\tree.png'
+
+Asset 'tree' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb (30 tris, 4.0 KB)
+Building asset 'library' via generators.library:build_library ...
+10:46:50 | INFO: Starting glTF 2.0 export
+10:46:50 | INFO: Extracting primitive: Library
+10:46:50 | INFO: Primitives created: 2
+10:46:50 | INFO: Finished glTF 2.0 export in 0.011287212371826172 s
+00:08.016  render           | Saved: '\\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\library.png'
+
+Asset 'library' exported to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb (18 tris, 3.2 KB)
+Preview index written to \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\previews\index.html
+Asset generation complete.
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+
+✅ Asset generation successful.
+```
+Result: PASS — `tree.glb` (30 tris, 4.0 KB, materials `DL_Trunk`/`DL_Canopy`, node `Tree`), `library.glb` (18 tris, 3.2 KB, materials `DL_Concrete`/`DL_Roof`, node `Library`), `previews/tree.png`, `previews/library.png` and `previews/index.html` generated; `library.glb` contains no Tree node/materials.
+
+`npm run lint` — verbatim output:
+```
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/GlbContract.test.js (10 tests) 6ms
+ ✓ test/EventBus.test.js (3 tests) 4ms
+ ✓ test/RoomData.test.js (4 tests) 5ms
+ ✓ test/MapData.test.js (7 tests) 6ms
+ ✓ test/GameState.test.js (6 tests) 5ms
+ ✓ test/RemoteReporter.test.js (7 tests) 6ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 37ms
+ ✓ test/AestheticMaterials.test.js (7 tests) 10ms
+ ✓ test/Outline.test.js (6 tests) 10ms
+
+ Test Files  9 passed (9)
+      Tests  54 passed (54)
+   Start at  10:46:55
+   Duration  1.04s (transform 125ms, setup 0ms, collect 374ms, tests 89ms, environment 5.49s, prepare 880ms)
+```
+Result: PASS — all 54 tests pass (44 pre-existing + 10 GlbContract).
+
+### Mobile
+No mobile-specific changes in Tranche 6C.
