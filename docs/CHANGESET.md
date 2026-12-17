@@ -264,32 +264,87 @@ Establish the automated asset pipeline and integrate `.glb` assets into the game
 ### New files
 - `opencode.json` — MCP configuration launching the `uvx blender-mcp` server (local, enabled).
 - `tools/generate_assets.py` — headless Blender Python script that generates `tree.glb` and `library.glb` (flat-shaded) into `public/assets/blender`.
-- `tools/generate_assets.js` — Node wrapper that locates Blender (Windows/WSL paths with fallback) and runs the Python script headlessly.
-- `src/engine/map/AssetLoader.js` — shared `GLTFLoader` instance with an async `loadAsset(path)` returning a Promise resolving to `gltf.scene`, plus a `Map`-based cache that clones the cached scene for repeated requests (e.g. multiple trees). Exports `clearAssetCache()` for tests/teardown.
+- `tools/generate_assets.js` — Node wrapper that locates Blender and runs the Python script headlessly.
+- `src/engine/map/AssetLoader.js` — shared `GLTFLoader` instance with async `loadAsset(path)`, a `Map`-based cache that clones cached scenes for repeated requests, and `clearAssetCache()` for tests/teardown.
 
 ## Files Modified
 
 - `package.json` — added `"generate-assets": "node tools/generate_assets.js"` script.
-- `src/engine/map/MapAssets.js` — `createTreeMesh()` is now async and loads `/assets/blender/tree.glb` via `AssetLoader`. `createBuildingMesh(color, assetPath)` accepts an optional `assetPath`; when provided it loads the `.glb` model, otherwise it falls back to a flat-shaded `BoxGeometry`. Added `applyFlatShadedMaterials()` helper. `createGroundMesh()` and `disposeObject()` unchanged.
-- `src/engine/map/MapScene.js` — `init()` is now `async`. It `await`s `createBuildingMesh()` for the library node (`/assets/blender/library.glb`) and `createTreeMesh()` for each tree, then traverses the loaded `.glb` meshes and overrides their materials with flat-shaded `MeshLambertMaterial` to match the aesthetic. Non-library nodes keep the `BoxGeometry` fallback.
-- `src/engine/scenes/SceneManager.js` — `loadMap()` is now `async` and `await`s `mapScene.init()` so the render loop only switches to the map once all `.glb` assets are loaded.
-- `eslint.config.js` — added `tools/**` to the ignore list so the provided Blender tooling scripts (which use Node's `process`) are not linted as game source.
+- `src/engine/map/MapAssets.js` — `createTreeMesh()` is now async and loads `/assets/blender/tree.glb` via `AssetLoader`. `createBuildingMesh(color, assetPath)` accepts an optional `assetPath`; when provided it loads the `.glb` model, otherwise it falls back to a flat-shaded `BoxGeometry`. Added `applyFlatShadedMaterials()` helper.
+- `src/engine/map/MapScene.js` — `init()` is now `async`. It awaits `createBuildingMesh()` for the library node (`/assets/blender/library.glb`) and `createTreeMesh()` for each tree, then traverses the loaded `.glb` meshes and overrides their materials with flat-shaded `MeshLambertMaterial`. Non-library nodes keep the `BoxGeometry` fallback.
+- `src/engine/scenes/SceneManager.js` — `loadMap()` is now `async` and awaits `mapScene.init()` so the render loop only switches to the map once all `.glb` assets are loaded.
+- `eslint.config.js` — added `tools/**` to the ignore list so the provided Blender tooling scripts are not linted as game source.
+- `tools/generate_assets.js` — WSL/Windows wrapper fix (updated after initial creation):
+  - uses relative script/output paths when running Windows `blender.exe` from WSL (Windows Blender cannot resolve `/home/...` paths);
+  - adds `--factory-startup` so user add-ons (including Blender MCP Ultra) do not auto-start their WebSocket server on port 9876 during batch runs;
+  - adds `--python-exit-code 1` so Python failures return non-zero;
+  - verifies expected outputs (`tree.glb`, `library.glb`) exist before printing success;
+  - removes duplicate `execSync` import and non-portable port-check attempt.
+- `docs/WORKFLOW.md` — populated with roles, per-tranche loop, and standing rules (previously empty).
 
 ## Assumptions
+
 - `.glb` assets are produced by running `npm run generate-assets` (manually, per spec) and placed in `public/assets/blender/`.
 - The library node (`MAP_NODES[0]`, id `library`) uses `library.glb`; the other three nodes fall back to `BoxGeometry`.
 - The glTF export origin is at base centre (per the Blender export preset), so building `position.y = 2` places the base correctly.
 - `SceneManager.loadMap()` returning a promise is fine in `src/main.js` (it is not awaited there; the render loop is already running and the scene is set once assets resolve).
+- Batch asset generation uses `npm run generate-assets` exclusively; MCP Ultra remains enabled for interactive/GUI or OpenCode MCP work.
+- `--factory-startup` is safe because `generate_assets.py` only uses built-in `bpy` and glTF export.
 
 ## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+
 - None. Loaded `.glb` meshes are forced to `MeshLambertMaterial` with `flatShading: true`; no `MeshStandardMaterial`, no PBR, no Toon shading, no outlines (deferred to Tranche 6B).
 
 ## Questions / Uncertainties
+
 - None.
 
 ## Testing Notes
 
 ### Desktop
+
+`npm run generate-assets` — verbatim output:
+```
+> darklib@0.0.1 generate-assets
+> node tools/generate_assets.js
+
+Executing: "/mnt/c/Users/55124152/Blender-portable/blender-5.3.0-windows-x64/blender.exe" -b --factory-startup --python-exit-code 1 -P "tools/generate_assets.py" -- "public/assets/blender"
+
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+Starting headless asset generation...
+INFO Draco is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Users\55124152\Blender-portable\blender-5.3.0-windows-x64\blender.shared\bf_intern_meshopt_bridge.dll
+09:24:28 | INFO: Starting glTF 2.0 export
+09:24:28 | INFO: Extracting primitive: Cylinder
+09:24:28 | INFO: Primitives created: 1
+09:24:28 | INFO: Finished glTF 2.0 export in 0.05676007270812988 s
+
+Exported: \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\tree.glb
+09:24:28 | INFO: Starting glTF 2.0 export
+09:24:28 | INFO: Extracting primitive: Cube
+09:24:28 | INFO: Primitives created: 1
+09:24:28 | INFO: Extracting primitive: Cylinder
+09:24:28 | INFO: Primitives created: 1
+09:24:28 | INFO: Finished glTF 2.0 export in 0.012157917022705078 s
+
+Exported: \\wsl.localhost\Ubuntu\home\ghaigh\github\DarkLib\public\assets\blender\library.glb
+Asset generation complete.
+
+Blender quit
+
+✅ Asset generation successful.
+```
+
+Result: PASS — both `.glb` files exported; no MCP Ultra WebSocket server started during batch run.
+
+`npm run lint` — verbatim output:
+```
+> darklib@0.0.1 lint
+> eslint .
+```
+
+Result: PASS — zero lint errors.
+
 `npm run test` — verbatim output:
 ```
 > darklib@0.0.1 test
@@ -297,32 +352,24 @@ Establish the automated asset pipeline and integrate `.glb` assets into the game
 
  RUN  v2.1.9 /home/ghaigh/github/DarkLib
 
- ✓ test/RoomData.test.js (4 tests) 3ms
- ✓ test/EventBus.test.js (3 tests) 4ms
- ✓ test/MapData.test.js (7 tests) 5ms
- ✓ test/RemoteReporter.test.js (7 tests) 6ms
- ✓ test/GameState.test.js (6 tests) 7ms
- ✓ test/TypewriterIntro.test.js (4 tests) 40ms
+ ✓ test/EventBus.test.js (3)
+ ✓ test/GameState.test.js (6)
+ ✓ test/MapData.test.js (7)
+ ✓ test/RemoteReporter.test.js (7)
+ ✓ test/RoomData.test.js (4)
+ ✓ test/TypewriterIntro.test.js (4)
 
  Test Files  6 passed (6)
       Tests  31 passed (31)
-   Start at  12:16:46
-   Duration  1.13s (transform 96ms, setup 0ms, collect 198ms, tests 64ms, environment 3.90s, prepare 701ms)
+   Start at  09:28:27
+   Duration  955ms (transform 71ms, setup 0ms, collect 134ms, tests 60ms, environment 3.28s, prepare 611ms)
 ```
-Result: PASS — all 31 tests pass (7 RemoteReporter + 6 GameState + 7 MapData + 4 RoomData + 4 TypewriterIntro + 3 EventBus).
 
-`npm run lint` — verbatim output:
-```
-> darklib@0.0.1 lint
-> eslint .
+Result: PASS — all 31 tests pass.
 
-(zero errors)
-```
-Result: PASS — zero lint errors (`tools/` is now ignored; all `src/` and `test/` is clean).
-
-### Manual smoke test (user-performed, out of scope for this agent)
-- `npm run generate-assets` requires Blender on `PATH`; produces `public/assets/blender/tree.glb` and `library.glb`.
-- `npm run dev` to visually verify the flat-shaded 3D models appear on the campus map.
+### Manual smoke test
+- `npm run dev` opened at `http://localhost:5173/`.
+- Map renders with `library.glb` as the central building and `tree.glb` instances as cones, confirming the 6A.1 `AssetLoader`/`MapAssets`/`MapScene` integration is live.
 
 ### Mobile
 No mobile-specific changes in Tranche 6A.1.
