@@ -10,10 +10,16 @@ const WINDOW_SHEEN_SIZE = 64;
 const WINDOW_PALETTE_KEYS = new Set(['window_dark', 'window_lit']);
 
 /**
- * Palette keys whose toon materials emit their own colour (lit windows).
- * Emissive materials still use MeshToonMaterial — never PBR/Standard/Physical.
+ * Palette keys whose toon materials emit their own colour (lit windows and
+ * interior CRT/fluorescent screens). Emissive materials still use
+ * MeshToonMaterial — never PBR/Standard/Physical.
  */
-export const EMISSIVE_PALETTE_KEYS = new Set(['window_lit']);
+export const EMISSIVE_PALETTE_KEYS = new Set(['window_lit', 'screen_green']);
+
+const EMISSIVE_INTENSITY = {
+  window_lit: 0.8,
+  screen_green: 0.6
+};
 
 /**
  * Creates a stepped toon gradient map as a small 1D DataTexture.
@@ -155,7 +161,8 @@ export function createToonMaterial(color, options = {}) {
 
   if (resolvedPaletteKey && EMISSIVE_PALETTE_KEYS.has(resolvedPaletteKey)) {
     material.emissive = new THREE.Color(color);
-    material.emissiveIntensity = 0.8;
+    material.emissiveIntensity =
+      EMISSIVE_INTENSITY[resolvedPaletteKey] ?? 0.8;
   }
 
   return material;

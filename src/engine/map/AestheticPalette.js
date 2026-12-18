@@ -24,7 +24,15 @@ export const EXTERIOR_PALETTE = {
   trousers: 0x2b2e33,
   skin: 0xb88e6e,
   hair: 0x261f1a,
-  shirt: 0xb9b3a0
+  shirt: 0xb9b3a0,
+  carpet_brown: 0x5a3e2b,
+  wall_offwhite: 0xc9c5b8,
+  accent_green: 0x4f6b52,
+  ceiling_tile: 0xb8b4a6,
+  desk_wood: 0x4a3828,
+  metal_dark: 0x3a3d3f,
+  screen_green: 0x7a9a5a,
+  door_green: 0x455e48
 };
 
 /**
@@ -47,5 +55,13 @@ export const MATERIAL_NAME_TO_PALETTE_KEY = {
   DL_Trousers: 'trousers',
   DL_Skin: 'skin',
   DL_Hair: 'hair',
-  DL_Shirt: 'shirt'
+  DL_Shirt: 'shirt',
+  DL_Carpet: 'carpet_brown',
+  DL_Wall: 'wall_offwhite',
+  DL_Accent_Green: 'accent_green',
+  DL_Ceiling: 'ceiling_tile',
+  DL_Desk: 'desk_wood',
+  DL_Metal: 'metal_dark',
+  DL_Screen: 'screen_green',
+  DL_Door: 'door_green'
 };

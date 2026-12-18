@@ -16,6 +16,19 @@ describe('AestheticMaterials', () => {
     });
   });
 
+  describe('EXTERIOR_PALETTE interior colours (6F)', () => {
+    it('declares the institutional interior palette keys', () => {
+      expect(EXTERIOR_PALETTE.carpet_brown).toBe(0x5a3e2b);
+      expect(EXTERIOR_PALETTE.wall_offwhite).toBe(0xc9c5b8);
+      expect(EXTERIOR_PALETTE.accent_green).toBe(0x4f6b52);
+      expect(EXTERIOR_PALETTE.ceiling_tile).toBe(0xb8b4a6);
+      expect(EXTERIOR_PALETTE.desk_wood).toBe(0x4a3828);
+      expect(EXTERIOR_PALETTE.metal_dark).toBe(0x3a3d3f);
+      expect(EXTERIOR_PALETTE.screen_green).toBe(0x7a9a5a);
+      expect(EXTERIOR_PALETTE.door_green).toBe(0x455e48);
+    });
+  });
+
   describe('createWindowSheenTexture', () => {
     it('creates a shared 64x64 RGBA linear-filtered DataTexture without mipmaps', () => {
       const texture = createWindowSheenTexture();
@@ -147,6 +160,28 @@ describe('AestheticMaterials', () => {
       concrete.dispose();
       trunk.dispose();
       roof.dispose();
+    });
+
+    it('maps DL_Screen to soft emissive screen_green without the window sheen', () => {
+      const root = new THREE.Group();
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshLambertMaterial({ name: 'DL_Screen' })
+      );
+      root.add(screen);
+
+      applyAestheticMaterials(root);
+
+      expect(screen.material).toBeInstanceOf(THREE.MeshToonMaterial);
+      expect(screen.material.color.getHex()).toBe(
+        new THREE.Color(EXTERIOR_PALETTE.screen_green).getHex()
+      );
+      expect(screen.material.emissive.getHex()).toBe(
+        new THREE.Color(EXTERIOR_PALETTE.screen_green).getHex()
+      );
+      expect(screen.material.emissiveIntensity).toBeCloseTo(0.6);
+      expect(screen.material.map).toBeNull();
+      expect(screen.material.emissiveMap).toBeNull();
     });
 
     it('recognizes window materials from materialName as well as paletteKey', () => {

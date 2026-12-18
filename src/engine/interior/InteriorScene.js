@@ -1,13 +1,110 @@
 import * as THREE from 'three';
 import RoomData from './RoomData.js';
-import { createFloor, createWall, createBookshelf } from './InteriorAssets.js';
+import {
+  createCarpetFloor,
+  createCarpetTexture,
+  createCeilingBorder,
+  createCeilingPlane,
+  createCeilingTexture,
+  createInteriorPropInstance,
+  createNoticePlane,
+  createWallBox,
+  createWallTexture,
+  loadInteriorPropTemplates
+} from './InteriorAssets.js';
 import { createPlayerMesh } from '../map/MapAssets.js';
-import { applyAestheticMaterials } from '../map/AestheticMaterials.js';
+import { EXTERIOR_PALETTE } from '../map/AestheticPalette.js';
+import {
+  applyAestheticMaterials,
+  createToonMaterial
+} from '../map/AestheticMaterials.js';
+import {
+  computeMapCameraPosition
+} from '../map/CameraRig.js';
 import PlayerController from '../player/PlayerController.js';
 
+// Fixed interior orthographic 3/4 camera: same elevation band as the exterior
+// 32° set camera, with a small -18° yaw so the east-wall exit door reads.
+export const INTERIOR_CAMERA_ELEVATION_DEG = 32;
+export const INTERIOR_CAMERA_YAW_DEG = -18;
+export const INTERIOR_CAMERA_DISTANCE = 48;
+export const INTERIOR_CAMERA_NEAR = 0.1;
+export const INTERIOR_CAMERA_FAR = 200;
+export const INTERIOR_CAMERA_HALF_HEIGHT_FACTOR = 0.72;
+
+const ROOM_WALL_HEIGHT = 4;
+const WALL_THICKNESS = 0.4;
+const CUTAWAY_WALL_HEIGHT = 1.05;
+const CEILING_BORDER_WIDTH = 0.65;
+const DOOR_DEPTH = 0.22;
+
+const INTERIOR_BACKGROUND = 0x121812;
+const AMBIENT_COLOR = 0x7c8c7c;
+const AMBIENT_INTENSITY = 0.26;
+const DIRECTIONAL_COLOR = 0x9fb69a;
+const DIRECTIONAL_INTENSITY = 0.34;
+const FLUORESCENT_COLOR = 0xb9c97a;
+const FLUORESCENT_INTENSITY = 14;
+
+// Placement offsets are relative to each room centre (RoomData origin).
+const ENTRANCE_TERMINAL = {
+  dx: 3.2,
+  dz: 2.8,
+  halfW: 1.2,
+  halfD: 0.5,
+  rotation: -Math.PI / 4
+};
+const ENTRANCE_CATALOGUE = {
+  dx: 4.5,
+  dz: -2.6,
+  halfW: 0.8,
+  halfD: 0.3,
+  rotation: -Math.PI / 2
+};
+const STACKS_SHELF_HALF_W = 1.1;
+const STACKS_SHELF_HALF_D = 0.225;
+const STACKS_SHELVES = [
+  // Back-wall wall row (facing +Z into the room, central aisle kept clear).
+  { dx: -7.5, dz: -9.575, rotation: 0 },
+  { dx: -5.1, dz: -9.575, rotation: 0 },
+  { dx: -2.7, dz: -9.575, rotation: 0 },
+  { dx: 2.7, dz: -9.575, rotation: 0 },
+  { dx: 5.1, dz: -9.575, rotation: 0 },
+  { dx: 7.5, dz: -9.575, rotation: 0 },
+  // Left free-standing row (fronts +X toward the central aisle).
+  { dx: -5.2, dz: 4.8, rotation: Math.PI / 2 },
+  { dx: -5.2, dz: 1.6, rotation: Math.PI / 2 },
+  { dx: -5.2, dz: -1.6, rotation: Math.PI / 2 },
+  { dx: -5.2, dz: -4.8, rotation: Math.PI / 2 },
+  // Right free-standing row (fronts -X toward the central aisle).
+  { dx: 5.2, dz: 4.8, rotation: -Math.PI / 2 },
+  { dx: 5.2, dz: 1.6, rotation: -Math.PI / 2 },
+  { dx: 5.2, dz: -1.6, rotation: -Math.PI / 2 },
+  { dx: 5.2, dz: -4.8, rotation: -Math.PI / 2 },
+  // East-wall wall row (fronts -X into the side corridor).
+  { dx: 9.575, dz: 4.8, rotation: -Math.PI / 2 },
+  { dx: 9.575, dz: 1.6, rotation: -Math.PI / 2 },
+  { dx: 9.575, dz: -1.6, rotation: -Math.PI / 2 },
+  { dx: 9.575, dz: -4.8, rotation: -Math.PI / 2 }
+];
+
+const ENTRANCE_LIGHT_POSITIONS = [
+  { dx: -2.3, dz: -0.5 },
+  { dx: 2.4, dz: -0.5 }
+];
+const STACKS_LIGHT_POSITIONS = [
+  { dx: 0, dz: -5 },
+  { dx: 0, dz: 0 },
+  { dx: 0, dz: 5 }
+];
+
 /**
- * InteriorScene renders the Dalton Library interior: rooms, walls, floors,
- * bookshelves and door portals, in a tight orthographic 3/4 view.
+ * InteriorScene renders the DarkLib library interior as a cutaway
+ * institutional set: procedural carpet/wall/ceiling-texture shell, toon
+ * sculpted Blender props (terminal desk, card catalogue, bookshelves, doors,
+ * ceiling lights), notices and flickering green-yellow point lights in a
+ * tight fixed orthographic 3/4 view. RoomData/DOORS layout, PlayerController
+ * interactions and player.glb bounds/colliders are preserved.
  */
 export default class InteriorScene {
   constructor(eventBus, gameState) {
@@ -29,16 +126,26 @@ export default class InteriorScene {
     this.currentRoomId = null;
     /** @type {Array<{id: string, x: number, z: number, w: number, d: number}>} */
     this.rooms = [];
-    /** @type {THREE.Mesh[]} */
+    /** @type {Array<{from: string, to: string, doorId: string}>} */
+    this.doorDefs = [];
+    /** @type {Record<string, THREE.Object3D>|null} */
+    this.propTemplates = null;
+    /** @type {THREE.Object3D[]} */
     this.doorMeshes = [];
-    /** @type {THREE.Mesh[]} */
+    /** @type {THREE.Object3D[]} */
     this.interactables = [];
+    /** @type {Array<{light: THREE.PointLight, baseIntensity: number, phase: number, speed: number}>} */
+    this.flickerLights = [];
+    /** @type {number} */
+    this._flickerTime = 0;
+
     this._onPortalEntered = this._onPortalEntered.bind(this);
   }
 
   /**
-   * Initialise the interior scene: scene, tighter orthographic camera, dimmer
-   * greener lighting, the entrance room, and the player controller.
+   * Initialise the interior scene: scene, fixed 3/4 orthographic camera, low
+   * ambient + directional light, prop templates, player controller and the
+   * entrance room.
    * @param {THREE.WebGLRenderer} renderer
    * @returns {Promise<void>}
    */
@@ -46,31 +153,52 @@ export default class InteriorScene {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1f2a24);
+    this.scene.background = new THREE.Color(INTERIOR_BACKGROUND);
 
-    // Tighter orthographic camera than the map.
-    const d = 14;
-    const aspect = renderer.domElement.clientWidth / renderer.domElement.clientHeight || 1;
-    this.camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 0.1, 100);
-    this.camera.position.set(0, 14, 6);
-    this.camera.lookAt(0, 0, 0);
+    const aspect =
+      renderer.domElement.clientWidth / renderer.domElement.clientHeight || 1;
+    this.camera = new THREE.OrthographicCamera(
+      -1 * aspect,
+      1 * aspect,
+      1,
+      -1,
+      INTERIOR_CAMERA_NEAR,
+      INTERIOR_CAMERA_FAR
+    );
+    this.camera.userData.isFixedInteriorCamera = true;
 
-    // Lighting: dimmer and greener than the exterior.
-    const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+    // Low institutional ambient + soft directional fill; no shadows.
+    const ambient = new THREE.AmbientLight(
+      AMBIENT_COLOR,
+      AMBIENT_INTENSITY
+    );
+    ambient.castShadow = false;
     this.scene.add(ambient);
-    const directional = new THREE.DirectionalLight(0x8fae8f, 0.5);
-    directional.position.set(10, 20, 10);
+
+    const directional = new THREE.DirectionalLight(
+      DIRECTIONAL_COLOR,
+      DIRECTIONAL_INTENSITY
+    );
+    directional.position.set(8, 18, 10);
+    directional.castShadow = false;
     this.scene.add(directional);
 
     const roomData = new RoomData();
     this.rooms = roomData.getRooms();
+    this.doorDefs = roomData.getDoors();
 
-    // Holds all room geometry so it can be cleared and rebuilt on room change.
+    // Holds all room geometry/lights so it can be cleared on room change.
     this.roomRoot = new THREE.Group();
     this.scene.add(this.roomRoot);
 
+    this.propTemplates = await loadInteriorPropTemplates();
+
     const player = await createPlayerMesh();
     applyAestheticMaterials(player, { outline: false });
+    player.traverse((child) => {
+      if (child.isMesh) child.castShadow = false;
+    });
+
     this.playerController = new PlayerController();
     this.playerController.init(
       this.scene,
@@ -89,101 +217,431 @@ export default class InteriorScene {
   }
 
   /**
-   * Build the geometry for a single room into this.roomRoot.
+   * Position the fixed 3/4 orthographic interior camera for a room: 32°
+   * elevation, -18° yaw, tight room half-height.
+   * @param {{x: number, z: number, w: number, d: number}} room
+   * @returns {void}
+   */
+  _positionInteriorCamera(room) {
+    if (!this.camera) return;
+
+    const halfHeight = Math.max(room.w, room.d) * INTERIOR_CAMERA_HALF_HEIGHT_FACTOR;
+    const aspect = this.renderer && this.renderer.domElement
+      ? this.renderer.domElement.clientWidth /
+          this.renderer.domElement.clientHeight || 1
+      : 1;
+
+    this.camera.left = -halfHeight * aspect;
+    this.camera.right = halfHeight * aspect;
+    this.camera.top = halfHeight;
+    this.camera.bottom = -halfHeight;
+    this.camera.near = INTERIOR_CAMERA_NEAR;
+    this.camera.far = INTERIOR_CAMERA_FAR;
+    this.camera.userData.halfHeight = halfHeight;
+    this.camera.userData.isFixedInteriorCamera = true;
+    this.camera.updateProjectionMatrix();
+
+    const target = { x: room.x, y: 1.1, z: room.z };
+    const position = computeMapCameraPosition({
+      target,
+      elevationDeg: INTERIOR_CAMERA_ELEVATION_DEG,
+      yawDeg: INTERIOR_CAMERA_YAW_DEG,
+      distance: INTERIOR_CAMERA_DISTANCE
+    });
+    this.camera.position.set(position.x, position.y, position.z);
+    this.camera.lookAt(target.x, target.y, target.z);
+    this.camera.updateMatrixWorld(true);
+  }
+
+  /**
+   * Build the geometry, props, notices, lighting and door portals for a room.
    * @param {{id: string, x: number, z: number, w: number, d: number}} room
    * @returns {void}
    */
   _buildRoom(room) {
-    const wallHeight = 4;
-    const wallThickness = 0.4;
-    const floorColor = 0x8d6e63;
-    const wallColor = 0xe0e0e0;
+    const { x, z, w, d } = room;
+    const halfW = w / 2;
+    const halfD = d / 2;
 
-    // Floor.
-    const floor = createFloor(room.w, room.d, floorColor);
-    floor.position.set(room.x, 0, room.z);
+    // Procedural CanvasTexture shell materials (toon only, disposed on reload).
+    const carpetTexture = createCarpetTexture();
+    carpetTexture.repeat.set(Math.max(1, w / 3), Math.max(1, d / 3));
+    const ceilingTexture = createCeilingTexture();
+    ceilingTexture.repeat.set(Math.max(1, w / 3), Math.max(1, d / 3));
+
+    const floorMaterial = createToonMaterial(EXTERIOR_PALETTE.carpet_brown, {
+      paletteKey: 'carpet_brown',
+      map: carpetTexture
+    });
+    const wallMaterial = createToonMaterial(0xffffff, {
+      paletteKey: 'wall_offwhite',
+      map: createWallTexture()
+    });
+    const ceilingMaterial = createToonMaterial(0xffffff, {
+      paletteKey: 'ceiling_tile',
+      map: ceilingTexture
+    });
+    const accentMaterial = createToonMaterial(
+      EXTERIOR_PALETTE.accent_green,
+      { paletteKey: 'accent_green' }
+    );
+
+    // Brown institutional carpet.
+    const floor = createCarpetFloor(w, d, floorMaterial);
+    floor.position.set(x, 0.005, z);
     this.roomRoot.add(floor);
 
-    // Four walls around the room footprint.
-    const { x, z, w, d } = room;
-    const walls = [
-      createWall(w, wallHeight, wallThickness, wallColor), // north
-      createWall(w, wallHeight, wallThickness, wallColor), // south
-      createWall(wallThickness, wallHeight, d, wallColor), // west
-      createWall(wallThickness, wallHeight, d, wallColor), // east
-    ];
-    walls[0].position.set(x, wallHeight / 2, z - d / 2); // north
-    walls[1].position.set(x, wallHeight / 2, z + d / 2); // south
-    walls[2].position.set(x - w / 2, wallHeight / 2, z); // west
-    walls[3].position.set(x + w / 2, wallHeight / 2, z); // east
-    walls.forEach((wall) => this.roomRoot.add(wall));
+    // Cutaway walls: north/east full height (far/right walls), west/south
+    // cut low so the fixed 3/4 camera sees into the room.
+    const northInnerZ = z - halfD + WALL_THICKNESS / 2;
+    const eastInnerX = x + halfW - WALL_THICKNESS / 2;
+    this._addWall(
+      'Wall_North', w, ROOM_WALL_HEIGHT, WALL_THICKNESS,
+      x, z - halfD, wallMaterial, accentMaterial, true
+    );
+    this._addWall(
+      'Wall_South', w, CUTAWAY_WALL_HEIGHT, WALL_THICKNESS,
+      x, z + halfD, wallMaterial, accentMaterial, true
+    );
+    this._addWall(
+      'Wall_West', WALL_THICKNESS, CUTAWAY_WALL_HEIGHT, d,
+      x - halfW, z, wallMaterial, accentMaterial, true
+    );
+    this._addWall(
+      'Wall_East', WALL_THICKNESS, ROOM_WALL_HEIGHT, d,
+      x + halfW, z, wallMaterial, accentMaterial, true
+    );
 
-    // Bookshelves along the north and south walls.
-    const shelves = [createBookshelf(4, 3, 1), createBookshelf(4, 3, 1), createBookshelf(4, 3, 1)];
-    shelves[0].position.set(x - 3, 0, z - d / 2 - 0.51);
-    shelves[1].position.set(x + 3, 0, z - d / 2 - 0.51);
-    shelves[2].position.set(x - 3, 0, z + d / 2 + 0.51);
-    shelves.forEach((shelf) => this.roomRoot.add(shelf));
+    // Downward-facing ceiling tile plane (culled from above) plus a visible
+    // ceiling-tile perimeter border framing the cutaway room.
+    const ceiling = createCeilingPlane(w, d, ceilingMaterial);
+    ceiling.position.set(x, ROOM_WALL_HEIGHT + 0.005, z);
+    this.roomRoot.add(ceiling);
 
-    // Door portals.
-    this._addDoor(room, 'door-entrance-stacks', 'stacks', x, z - d / 2 - 0.21, 0, Math.PI);
-    this._addDoor(room, 'door-stacks-entrance', 'entrance', x, z + d / 2 + 0.21, 0, 0);
-    // Exit door back to the map, on the east wall of the entrance.
-    if (room.id === 'entrance') {
-      this._addDoor(room, 'door-exit', 'exit', x + w / 2 + 0.21, z, Math.PI / 2, 0);
+    const ceilingBorder = createCeilingBorder(
+      w, d, CEILING_BORDER_WIDTH, ceilingMaterial
+    );
+    ceilingBorder.position.set(x, ROOM_WALL_HEIGHT - 0.02, z);
+    this.roomRoot.add(ceilingBorder);
+
+    // Wall notices/posters (CanvasTexture planes, toon materials).
+    this._addNotices(room, northInnerZ, eastInnerX);
+
+    // Room-to-room doors from the RoomData/DOORS layout.
+    for (const doorDef of this.doorDefs) {
+      if (doorDef.from !== room.id) continue;
+      const targetRoom = this.rooms.find((entry) => entry.id === doorDef.to);
+      if (!targetRoom) continue;
+      if (targetRoom.z < room.z) {
+        // North wall door, facing +Z into this room (and toward the camera).
+        this._addDoorPortal(
+          room,
+          doorDef.doorId,
+          doorDef.to,
+          x,
+          z - halfD + WALL_THICKNESS / 2 + DOOR_DEPTH / 2,
+          0
+        );
+      } else {
+        // South wall return door, front facing +Z toward the fixed camera so
+        // the wired-glass/handle details read in the cutaway view.
+        this._addDoorPortal(
+          room,
+          doorDef.doorId,
+          doorDef.to,
+          x,
+          z + halfD - WALL_THICKNESS / 2 - DOOR_DEPTH / 2,
+          0
+        );
+      }
     }
 
-    // Interactive terminal desk in the entrance room: clicking it opens the
-    // library card catalogue puzzle.
     if (room.id === 'entrance') {
+      // Exit door back to the exterior map on the east wall.
+      this._addDoorPortal(
+        room,
+        'door-exit',
+        'exit',
+        eastInnerX - DOOR_DEPTH / 2,
+        z,
+        -Math.PI / 2
+      );
       this._addTerminal(room);
+      this._addCardCatalogue(room);
+      this._addLighting(room, ENTRANCE_LIGHT_POSITIONS);
+    } else if (room.id === 'stacks') {
+      this._addBookshelves(room);
+      this._addLighting(room, STACKS_LIGHT_POSITIONS);
     }
   }
 
   /**
-   * Add a visually distinct interactive terminal desk to the entrance room.
-   * Clicking it opens the library card catalogue puzzle.
-   * @param {{id: string, x: number, z: number, w: number, d: number}} room
+   * Adds a textured wall box plus a dull-green top cap.
+   * @param {string} name
+   * @param {number} width
+   * @param {number} height
+   * @param {number} depth
+   * @param {number} x
+   * @param {number} z
+   * @param {THREE.Material} wallMaterial
+   * @param {THREE.Material} accentMaterial
+   * @param {boolean} cap
    * @returns {void}
    */
-  _addTerminal(room) {
-    const { x, z } = room;
-    const terminal = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 1.1, 1.0),
-      new THREE.MeshLambertMaterial({ color: 0x546e7a, flatShading: true })
-    );
-    terminal.position.set(x + 3.5, 0.55, z + 3.5);
-    terminal.userData = { isTerminal: true, puzzleId: 'library-card-catalogue' };
-    this.roomRoot.add(terminal);
-    this.interactables.push(terminal);
+  _addWall(name, width, height, depth, x, z, wallMaterial, accentMaterial, cap) {
+    const wall = createWallBox(width, height, depth, wallMaterial);
+    wall.name = name;
+    wall.position.x = x;
+    wall.position.z = z;
+    this.roomRoot.add(wall);
+
+    if (cap) {
+      const capMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.04, 0.06, depth + 0.04),
+        accentMaterial
+      );
+      capMesh.name = `${name}_Cap`;
+      capMesh.position.set(x, height + 0.03, z);
+      capMesh.castShadow = false;
+      capMesh.receiveShadow = false;
+      this.roomRoot.add(capMesh);
+    }
   }
 
   /**
-   * Add a door mesh to the room with portal userData.
-   * @param {{id: string, x: number, z: number, w: number, d: number}} room
+   * Adds procedural notices/posters on room walls facing the play area.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @param {number} northInnerZ
+   * @param {number} eastInnerX
+   * @returns {void}
+   */
+  _addNotices(room, northInnerZ, eastInnerX) {
+    const northZ = northInnerZ + 0.012;
+    const eastX = eastInnerX - 0.012;
+
+    if (room.id === 'entrance') {
+      const hours = createNoticePlane({
+        name: 'Notice_LibraryHours',
+        title: 'DARKLIB',
+        lines: [
+          'LIBRARY HOURS',
+          'MON-FRI 09:00-17:30',
+          'SAT 09:00-13:00',
+          'RETURN BOOKS IN DROP'
+        ],
+        width: 1.25,
+        height: 1.25
+      });
+      hours.position.set(room.x - 3.0, 2.25, northZ);
+      this.roomRoot.add(hours);
+
+      const catalogue = createNoticePlane({
+        name: 'Notice_CardCatalogue',
+        title: 'NOTICE',
+        lines: [
+          'CARD CATALOGUE',
+          'PLEASE HANDLE',
+          'DRAWERS WITH CARE'
+        ],
+        width: 1.15,
+        height: 1.15
+      });
+      catalogue.position.set(room.x + 3.0, 2.25, northZ);
+      this.roomRoot.add(catalogue);
+
+      const silence = createNoticePlane({
+        name: 'Notice_Silence',
+        title: 'SILENCE',
+        lines: [
+          'SILENCE IS',
+          'OBSERVED IN ALL',
+          'READING ROOMS'
+        ],
+        width: 1.0,
+        height: 1.0
+      });
+      silence.position.set(eastX, 2.6, room.z + 2.8);
+      silence.rotation.y = -Math.PI / 2;
+      this.roomRoot.add(silence);
+    } else if (room.id === 'stacks') {
+      const reference = createNoticePlane({
+        name: 'Notice_StacksReference',
+        title: 'STACKS',
+        lines: ['REFERENCE ONLY', 'DO NOT REFILE'],
+        width: 1.2,
+        height: 0.8
+      });
+      reference.position.set(room.x, 3.25, northZ);
+      this.roomRoot.add(reference);
+
+      const rules = createNoticePlane({
+        name: 'Notice_StacksRules',
+        title: 'NOTICE',
+        lines: ['KEEP SILENCE', 'NO FOOD OR DRINK'],
+        width: 1.0,
+        height: 1.0
+      });
+      rules.position.set(eastX, 3.25, room.z);
+      rules.rotation.y = -Math.PI / 2;
+      this.roomRoot.add(rules);
+    }
+  }
+
+  /**
+   * Instantiates a fresh toon prop from a preloaded GLB template.
+   * @param {string} key
+   * @param {string} name
+   * @returns {THREE.Group}
+   */
+  _createProp(key, name) {
+    const template = this.propTemplates && this.propTemplates[key];
+    if (!template) {
+      throw new Error(`InteriorScene: missing prop template "${key}"`);
+    }
+    const prop = createInteriorPropInstance(template);
+    prop.name = name;
+    prop.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+      }
+    });
+    return prop;
+  }
+
+  /**
+   * Copies interaction userData onto a prop and all mesh descendants so
+   * PlayerController raycasts hit markers regardless of the exact part.
+   * @param {THREE.Object3D} object
+   * @param {Record<string, any>} userData
+   * @returns {void}
+   */
+  _markDescendants(object, userData) {
+    object.traverse((child) => {
+      child.userData = { ...(child.userData || {}), ...userData };
+    });
+  }
+
+  /**
+   * Adds a DoorPortal prop with portal userData.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
    * @param {string} doorId
    * @param {string} target - room id or 'exit'
    * @param {number} wx
    * @param {number} wz
-   * @param {number} rx
-   * @param {number} ry
+   * @param {number} rotationY
    * @returns {void}
    */
-  _addDoor(room, doorId, target, wx, wz, rx, ry) {
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 2.4, 0.4),
-      new THREE.MeshLambertMaterial({ color: 0x5d4037, flatShading: true })
-    );
-    door.position.set(wx, 1.2, wz);
-    door.rotation.set(rx, ry, 0);
-    door.userData = { isDoor: true, doorId, target };
+  _addDoorPortal(room, doorId, target, wx, wz, rotationY) {
+    const door = this._createProp('doorPortal', `DoorPortal_${doorId}`);
+    door.position.set(wx, 0, wz);
+    door.rotation.y = rotationY;
+    this._markDescendants(door, { isDoor: true, doorId, target });
     this.roomRoot.add(door);
     this.doorMeshes.push(door);
   }
 
   /**
-   * Load a room: clear existing room geometry, rebuild the requested room and
-   * re-position the player at the room centre.
+   * Adds the interactive TerminalDesk prop to the entrance room. Clicking any
+   * part of it emits `interacted` with the card-catalogue puzzle id.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {void}
+   */
+  _addTerminal(room) {
+    const terminal = this._createProp('terminalDesk', 'TerminalDesk');
+    const tx = room.x + ENTRANCE_TERMINAL.dx;
+    const tz = room.z + ENTRANCE_TERMINAL.dz;
+    terminal.position.set(tx, 0, tz);
+    terminal.rotation.y = ENTRANCE_TERMINAL.rotation;
+    this._markDescendants(terminal, {
+      isTerminal: true,
+      puzzleId: 'library-card-catalogue'
+    });
+    this.roomRoot.add(terminal);
+    this.interactables.push(terminal);
+  }
+
+  /**
+   * Adds the CardCatalogue prop in the entrance room.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {void}
+   */
+  _addCardCatalogue(room) {
+    const catalogue = this._createProp('cardCatalogue', 'CardCatalogue');
+    catalogue.position.set(
+      room.x + ENTRANCE_CATALOGUE.dx,
+      0,
+      room.z + ENTRANCE_CATALOGUE.dz
+    );
+    catalogue.rotation.y = ENTRANCE_CATALOGUE.rotation;
+    this.roomRoot.add(catalogue);
+  }
+
+  /**
+   * Adds Bookshelf prop rows/walls in the stacks room with a clear central
+   * aisle and door clearance.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {void}
+   */
+  _addBookshelves(room) {
+    STACKS_SHELVES.forEach((shelf, index) => {
+      const bookshelf = this._createProp('bookshelf', `Bookshelf_${index}`);
+      bookshelf.position.set(
+        room.x + shelf.dx,
+        0,
+        room.z + shelf.dz
+      );
+      bookshelf.rotation.y = shelf.rotation;
+      this.roomRoot.add(bookshelf);
+    });
+  }
+
+  /**
+   * Adds ceiling light fixtures and paired flickering green-yellow point
+   * lights (2 in the entrance, 3 in the stacks). No shadows.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @param {Array<{dx:number,dz:number}>} positions
+   * @returns {void}
+   */
+  _addLighting(room, positions) {
+    const roomPhase = room.id === 'stacks' ? 0.9 : 0;
+    positions.forEach((offset, index) => {
+      const fixture = this._createProp('ceilingLight', `CeilingLight_${index}`);
+      fixture.position.set(
+        room.x + offset.dx,
+        ROOM_WALL_HEIGHT - 0.14,
+        room.z + offset.dz
+      );
+      this.roomRoot.add(fixture);
+
+      const light = new THREE.PointLight(
+        FLUORESCENT_COLOR,
+        FLUORESCENT_INTENSITY,
+        18,
+        2
+      );
+      light.name = `InteriorPointLight_${index}`;
+      light.position.set(
+        room.x + offset.dx,
+        ROOM_WALL_HEIGHT - 0.65,
+        room.z + offset.dz
+      );
+      light.castShadow = false;
+      this.roomRoot.add(light);
+
+      this.flickerLights.push({
+        light,
+        baseIntensity: FLUORESCENT_INTENSITY,
+        phase: roomPhase + index * 2.17,
+        speed: 1 + index * 0.13
+      });
+    });
+  }
+
+  /**
+   * Load a room: clear and dispose existing room geometry/lights/textures,
+   * rebuild the requested room, reframe the fixed camera and reposition the
+   * player at the room centre.
    * @param {string} roomId
    * @returns {void}
    */
@@ -191,7 +649,7 @@ export default class InteriorScene {
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room) return;
 
-    // Clear previous room geometry.
+    // Clear previous room geometry, lights and procedural textures.
     while (this.roomRoot.children.length > 0) {
       const child = this.roomRoot.children[0];
       this.roomRoot.remove(child);
@@ -199,9 +657,11 @@ export default class InteriorScene {
     }
     this.doorMeshes = [];
     this.interactables = [];
+    this.flickerLights = [];
 
     this._buildRoom(room);
     this.currentRoomId = roomId;
+    this._positionInteriorCamera(room);
 
     // Re-position the player at the room centre and configure movement.
     if (this.playerController) {
@@ -217,23 +677,65 @@ export default class InteriorScene {
   }
 
   /**
-   * Simple interior blockers (terminal desk in the entrance room); room walls
-   * are enforced via PlayerController bounds derived from the room dimensions.
+   * Creates an axis-aligned box collider from a rotated rect footprint.
+   * @param {number} cx
+   * @param {number} cz
+   * @param {number} halfW
+   * @param {number} halfD
+   * @param {number} [rotation=0]
+   * @returns {{type:'box',minX:number,maxX:number,minZ:number,maxZ:number}}
+   */
+  _boxCollider(cx, cz, halfW, halfD, rotation = 0) {
+    const cos = Math.abs(Math.cos(rotation));
+    const sin = Math.abs(Math.sin(rotation));
+    const halfX = cos * halfW + sin * halfD;
+    const halfZ = sin * halfW + cos * halfD;
+    return {
+      type: 'box',
+      minX: cx - halfX,
+      maxX: cx + halfX,
+      minZ: cz - halfZ,
+      maxZ: cz + halfZ
+    };
+  }
+
+  /**
+   * Interior blockers: terminal desk + card catalogue in the entrance, and
+   * bookshelf rows/walls in the stacks. Room walls remain enforced by
+   * PlayerController room bounds; door approaches and central aisle stay
+   * clear.
    * @param {{id:string,x:number,z:number,w:number,d:number}} room
    * @returns {Array<object>}
    */
   _getRoomColliders(room) {
     const colliders = [];
     if (room.id === 'entrance') {
-      const terminalX = room.x + 3.5;
-      const terminalZ = room.z + 3.5;
-      colliders.push({
-        type: 'box',
-        minX: terminalX - 0.8,
-        maxX: terminalX + 0.8,
-        minZ: terminalZ - 0.5,
-        maxZ: terminalZ + 0.5
-      });
+      const terminalX = room.x + ENTRANCE_TERMINAL.dx;
+      const terminalZ = room.z + ENTRANCE_TERMINAL.dz;
+      colliders.push(this._boxCollider(
+        terminalX,
+        terminalZ,
+        ENTRANCE_TERMINAL.halfW,
+        ENTRANCE_TERMINAL.halfD,
+        ENTRANCE_TERMINAL.rotation
+      ));
+      colliders.push(this._boxCollider(
+        room.x + ENTRANCE_CATALOGUE.dx,
+        room.z + ENTRANCE_CATALOGUE.dz,
+        ENTRANCE_CATALOGUE.halfW,
+        ENTRANCE_CATALOGUE.halfD,
+        ENTRANCE_CATALOGUE.rotation
+      ));
+    } else if (room.id === 'stacks') {
+      for (const shelf of STACKS_SHELVES) {
+        colliders.push(this._boxCollider(
+          room.x + shelf.dx,
+          room.z + shelf.dz,
+          STACKS_SHELF_HALF_W,
+          STACKS_SHELF_HALF_D,
+          shelf.rotation
+        ));
+      }
     }
     return colliders;
   }
@@ -254,7 +756,7 @@ export default class InteriorScene {
   }
 
   /**
-   * Update the player controller each frame.
+   * Update the player controller and subtle fluorescent flicker each frame.
    * @param {number} dt - delta time in seconds
    * @returns {void}
    */
@@ -262,30 +764,56 @@ export default class InteriorScene {
     if (this.playerController) {
       this.playerController.update(dt);
     }
+
+    this._flickerTime += dt;
+    for (const entry of this.flickerLights) {
+      const t = this._flickerTime * entry.speed + entry.phase;
+      const hum =
+        Math.sin(t * 2.7) * 0.05 +
+        Math.sin(t * 11.3) * 0.035 +
+        Math.sin(t * 23.1) * 0.015;
+      const stutter = Math.sin(t * 1.9 + entry.phase) > 0.965 ? -0.22 : 0;
+      entry.light.intensity = Math.max(
+        0,
+        entry.baseIntensity * (0.88 + hum + stutter)
+      );
+    }
   }
 
   /**
-   * Recursively dispose of geometries and materials of a mesh or group.
+   * Recursively dispose geometries, materials and CanvasTextures of an object.
    * @param {THREE.Object3D} object
    * @returns {void}
    */
   _disposeObject(object) {
+    const geometries = new Set();
+    const materials = new Set();
+    const textures = new Set();
+
     object.traverse((child) => {
-      if (child.isMesh) {
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) {
-          if (Array.isArray(child.material)) {
-            child.material.forEach((m) => m.dispose());
-          } else {
-            child.material.dispose();
-          }
+      if (!child.isMesh) return;
+      if (child.geometry) geometries.add(child.geometry);
+      const childMaterials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+      for (const material of childMaterials) {
+        if (!material) continue;
+        materials.add(material);
+        for (const key of ['map', 'emissiveMap', 'alphaMap', 'normalMap']) {
+          const texture = material[key];
+          if (texture && texture.isTexture) textures.add(texture);
         }
       }
     });
+
+    textures.forEach((texture) => texture.dispose());
+    materials.forEach((material) => material.dispose());
+    geometries.forEach((geometry) => geometry.dispose());
   }
 
   /**
-   * Dispose of all geometries, materials, and remove children from the scene.
+   * Dispose of all geometries, materials, CanvasTextures and lights, and clear
+   * the scene.
    * @returns {void}
    */
   dispose() {
@@ -294,14 +822,16 @@ export default class InteriorScene {
       this.playerController.dispose();
       this.playerController = null;
     }
-    if (this.roomRoot) {
-      while (this.roomRoot.children.length > 0) {
-        const child = this.roomRoot.children[0];
-        this.roomRoot.remove(child);
+    if (this.scene) {
+      while (this.scene.children.length > 0) {
+        const child = this.scene.children[0];
+        this.scene.remove(child);
         this._disposeObject(child);
       }
     }
+    this.roomRoot = null;
     this.doorMeshes = [];
     this.interactables = [];
+    this.flickerLights = [];
   }
 }

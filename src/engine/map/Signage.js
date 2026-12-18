@@ -105,14 +105,14 @@ function createLabelPlane(name, lines, planeWidth, planeHeight, textureWidth, te
 }
 
 /**
- * Creates the "JOHN DALTON LIBRARY" text plane for the sign board. Position
- * locally on the sign_board group (front face at local z=+0.075).
+ * Creates the "DARKLIB" text plane for the sign board. Position locally on
+ * the sign_board group (front face at local z=+0.075).
  * @returns {THREE.Mesh}
  */
 export function createSignBoardLabel() {
   const label = createLabelPlane(
     'SignBoard_Text',
-    ['JOHN DALTON', 'LIBRARY'],
+    ['DARKLIB'],
     4.6,
     2.3,
     1024,
@@ -123,14 +123,14 @@ export function createSignBoardLabel() {
 }
 
 /**
- * Creates the "LIBRARY" text plane for the entrance sign plate on the
+ * Creates the "DARKLIB" text plane for the entrance sign plate on the
  * library +Z facade.
  * @returns {THREE.Mesh}
  */
 export function createLibraryPlateLabel() {
   const label = createLabelPlane(
     'LibraryPlate_Text',
-    ['LIBRARY'],
+    ['DARKLIB'],
     3.8,
     0.54,
     1024,

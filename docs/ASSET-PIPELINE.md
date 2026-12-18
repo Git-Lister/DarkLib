@@ -63,6 +63,14 @@ Top-level fields:
 | `DL_Roof` | `0.33, 0.33, 0.30, 1.0` |
 | `DL_Trunk` | `0.29, 0.21, 0.13, 1.0` |
 | `DL_Canopy` | `0.18, 0.29, 0.18, 1.0` |
+| `DL_Carpet` | `0.35, 0.24, 0.17, 1.0` |
+| `DL_Wall` | `0.79, 0.77, 0.72, 1.0` |
+| `DL_Accent_Green` | `0.31, 0.42, 0.32, 1.0` |
+| `DL_Ceiling` | `0.72, 0.71, 0.65, 1.0` |
+| `DL_Desk` | `0.29, 0.22, 0.16, 1.0` |
+| `DL_Metal` | `0.23, 0.24, 0.25, 1.0` |
+| `DL_Screen` | `0.48, 0.60, 0.35, 1.0` |
+| `DL_Door` | `0.27, 0.37, 0.28, 1.0` |
 
 - Materials use a Principled BSDF placeholder with roughness `1.0` and metallic
   `0.0`. No PBR/Standard/Physical look is authored here; the engine replaces

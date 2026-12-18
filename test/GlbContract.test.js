@@ -420,3 +420,104 @@ describe('Tranche 6D.1 GLB contracts', () => {
     });
   }
 });
+
+/**
+ * Tranche 6F interior sculpted prop contracts: one joined mesh per asset,
+ * exact material sets, manifest budgets and base-centre origin (min Y ~ 0).
+ */
+const SIX_F_CONTRACTS = [
+  {
+    id: 'terminal_desk',
+    node: 'TerminalDesk',
+    materials: ['DL_Desk', 'DL_Metal', 'DL_Screen'],
+    maxTris: 900,
+    maxKb: 180
+  },
+  {
+    id: 'card_catalogue',
+    node: 'CardCatalogue',
+    materials: ['DL_Desk', 'DL_Metal', 'DL_Sign'],
+    maxTris: 500,
+    maxKb: 120
+  },
+  {
+    id: 'bookshelf',
+    node: 'Bookshelf',
+    materials: ['DL_Desk', 'DL_Accent_Green', 'DL_Carpet'],
+    maxTris: 650,
+    maxKb: 140
+  },
+  {
+    id: 'door_portal',
+    node: 'DoorPortal',
+    materials: ['DL_Door', 'DL_Metal', 'DL_Window_Dark'],
+    maxTris: 300,
+    maxKb: 80
+  },
+  {
+    id: 'ceiling_light',
+    node: 'CeilingLight',
+    materials: ['DL_Metal', 'DL_Screen'],
+    maxTris: 200,
+    maxKb: 60
+  }
+];
+
+describe('Tranche 6F interior prop GLB contracts', () => {
+  for (const contract of SIX_F_CONTRACTS) {
+    it(`${contract.id}.glb has the expected materials, node and budgets`, () => {
+      const asset = manifest.assets.find((entry) => entry.id === contract.id);
+      expect(asset).toBeDefined();
+      expect(asset.output).toBe(`${contract.id}.glb`);
+      expect(asset.builder).toBe(
+        `generators.interior_props:build_${contract.id}`
+      );
+      expect(asset.max_tris).toBe(contract.maxTris);
+      expect(asset.max_kb).toBe(contract.maxKb);
+      expect(asset.materials).toEqual(contract.materials);
+
+      const gltf = readGlbJson(path.join(GLB_DIR, asset.output));
+
+      expect(materialNames(gltf).sort()).toEqual(
+        [...contract.materials].sort()
+      );
+
+      const nodeNames = (gltf.nodes || []).map((node) => node.name || '');
+      expect(nodeNames).toContain(contract.node);
+      // Single joined mesh per prop glb.
+      const meshNodes = (gltf.nodes || []).filter(
+        (node) => node.mesh !== undefined
+      );
+      expect(meshNodes.length).toBe(1);
+      expect(meshNodes[0].name).toBe(contract.node);
+
+      expect(totalTriangles(gltf)).toBeLessThanOrEqual(asset.max_tris);
+
+      const minYs = positionMinYs(gltf);
+      expect(minYs.length).toBeGreaterThan(0);
+      for (const minY of minYs) {
+        expect(minY).toBeGreaterThanOrEqual(-0.01);
+      }
+      expect(Math.min(...minYs)).toBeLessThanOrEqual(0.02);
+    });
+  }
+
+  it('declares the 8 interior material contract colours', () => {
+    const contract = manifest.material_contract.materials;
+    const expected = {
+      DL_Carpet: [0.35, 0.24, 0.17, 1.0],
+      DL_Wall: [0.79, 0.77, 0.72, 1.0],
+      DL_Accent_Green: [0.31, 0.42, 0.32, 1.0],
+      DL_Ceiling: [0.72, 0.71, 0.65, 1.0],
+      DL_Desk: [0.29, 0.22, 0.16, 1.0],
+      DL_Metal: [0.23, 0.24, 0.25, 1.0],
+      DL_Screen: [0.48, 0.60, 0.35, 1.0],
+      DL_Door: [0.27, 0.37, 0.28, 1.0]
+    };
+
+    for (const [name, baseColor] of Object.entries(expected)) {
+      expect(contract[name], `${name} material`).toBeDefined();
+      expect(contract[name].base_color).toEqual(baseColor);
+    }
+  });
+});

@@ -18,7 +18,15 @@
       "DL_Trousers": { "base_color": [0.17, 0.18, 0.20, 1.0] },
       "DL_Skin": { "base_color": [0.72, 0.56, 0.43, 1.0] },
       "DL_Hair": { "base_color": [0.15, 0.12, 0.10, 1.0] },
-      "DL_Shirt": { "base_color": [0.73, 0.70, 0.63, 1.0] }
+      "DL_Shirt": { "base_color": [0.73, 0.70, 0.63, 1.0] },
+      "DL_Carpet": { "base_color": [0.35, 0.24, 0.17, 1.0] },
+      "DL_Wall": { "base_color": [0.79, 0.77, 0.72, 1.0] },
+      "DL_Accent_Green": { "base_color": [0.31, 0.42, 0.32, 1.0] },
+      "DL_Ceiling": { "base_color": [0.72, 0.71, 0.65, 1.0] },
+      "DL_Desk": { "base_color": [0.29, 0.22, 0.16, 1.0] },
+      "DL_Metal": { "base_color": [0.23, 0.24, 0.25, 1.0] },
+      "DL_Screen": { "base_color": [0.48, 0.60, 0.35, 1.0] },
+      "DL_Door": { "base_color": [0.27, 0.37, 0.28, 1.0] }
     },
     "texture_rules": {
       "min_size_px": 512,
@@ -127,6 +135,56 @@
       "max_kb": 180,
       "materials": ["DL_Coat", "DL_Trousers", "DL_Skin", "DL_Hair", "DL_Shirt"],
       "description": "Low-poly 1970s institutional protagonist (multi-part for walk animation)"
+    },
+    {
+      "id": "terminal_desk",
+      "output": "terminal_desk.glb",
+      "builder": "generators.interior_props:build_terminal_desk",
+      "category": "prop",
+      "max_tris": 900,
+      "max_kb": 180,
+      "materials": ["DL_Desk", "DL_Metal", "DL_Screen"],
+      "description": "Institutional reception/terminal desk: chunky wooden desk, boxy CRT with emissive green screen (DL_Screen), keyboard and drawer stack (DL_Desk, DL_Metal, DL_Screen)."
+    },
+    {
+      "id": "card_catalogue",
+      "output": "card_catalogue.glb",
+      "builder": "generators.interior_props:build_card_catalogue",
+      "category": "prop",
+      "max_tris": 500,
+      "max_kb": 120,
+      "materials": ["DL_Desk", "DL_Metal", "DL_Sign"],
+      "description": "Wooden library card catalogue cabinet with 3x5 drawer grid, metal pulls and a cream sign plate (DL_Desk, DL_Metal, DL_Sign)."
+    },
+    {
+      "id": "bookshelf",
+      "output": "bookshelf.glb",
+      "builder": "generators.interior_props:build_bookshelf",
+      "category": "prop",
+      "max_tris": 650,
+      "max_kb": 140,
+      "materials": ["DL_Desk", "DL_Accent_Green", "DL_Carpet"],
+      "description": "Tall five-shelf wooden library unit with rows of blocky books in dull green and brown carpet tones (DL_Desk, DL_Accent_Green, DL_Carpet)."
+    },
+    {
+      "id": "door_portal",
+      "output": "door_portal.glb",
+      "builder": "generators.interior_props:build_door_portal",
+      "category": "prop",
+      "max_tris": 300,
+      "max_kb": 80,
+      "materials": ["DL_Door", "DL_Metal", "DL_Window_Dark"],
+      "description": "Institutional dull-green door portal with dark metal frame, wired-glass window and handle (DL_Door, DL_Metal, DL_Window_Dark)."
+    },
+    {
+      "id": "ceiling_light",
+      "output": "ceiling_light.glb",
+      "builder": "generators.interior_props:build_ceiling_light",
+      "category": "prop",
+      "max_tris": 200,
+      "max_kb": 60,
+      "materials": ["DL_Metal", "DL_Screen"],
+      "description": "Suspended twin-tube fluorescent ceiling light fixture: dark metal housing with two pale green fluorescent tubes (DL_Metal, DL_Screen)."
     }
   ]
 }
