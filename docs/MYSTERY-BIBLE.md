@@ -48,6 +48,14 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - Bad Takes are logged deterministically as `{ facultyId, reason, context, detail }`.
 - Deterministic dialectic resolution succeeds when the take's Faculty value is at least the difficulty; failure logs `BAD_TAKE`, and an optional penalty decrements Composure.
 
+## Episode Architecture
+- **Roles vs Cast**: Roles are semantic slots (`player`, `boss`, `rival`, `witness`, `culprit`, `redHerring`); Cast members are role stand-ins (`dutyOfficer`, `facilitiesManager`, `writerInResidence`, `registrarBursar`, plus fixed boss `headLibrarian`). The player is always `player`; the Head Librarian is always the boss. No source-cast names are used.
+- **ShuffleEngine**: seeded per run with `mulberry32`; assigns shufflable cast to roles without duplicates, assigns faculty to shuffle-pool zones, orders zones, assigns tiers and resolves `truth.culpritCastId` from the role. Same definition and seed always produce the same EpisodeInstance.
+- **Base plot skeleton**: entrance tutorial (get library card, establish the plot) → shuffled Upper/Lower zones (faculty-gang zones) → Head Librarian boss at the top → Forbidden Collections finale (rogue Consierge64 daemon + Necronomicon copy in Special Collections). Truth is authored against roles, not cast, so shuffling cast and zone order never breaks clue reachability or accusation validity.
+- **Faculty ↔ zone ↔ gang mapping**: each zone uses a Faculty tied to a department and gang turf; this mapping drives encounter pools and the tone of each zone.
+- **Dialogue slots**: dialogue is authored as mad-lib templates with `{slot}` placeholders (`player`, `boss`, `rival`, `witness`, `culprit`, `redHerring`, `daemonName`, `episodeTitle`, etc.) filled deterministically from the episode instance.
+- **EncounterRegistry**: metadata-only kinds — `terminal`, `bureaucracy`, `buddy`, `strangeHappening`, `sillyGore`, `action`, `boss`.
+
 ## Consierge64
 Two layers:
 1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Faculties readout.

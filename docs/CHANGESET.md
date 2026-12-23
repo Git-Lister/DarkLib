@@ -2227,3 +2227,101 @@ Result: PASS — zero lint errors.
    Duration  2.27s (transform 706ms, setup 0ms, collect 2.42s, tests 633ms, environment 19.53s, prepare 3.69s)
 ```
 Result: PASS — all 177 tests pass across 22 test files (169 existing tests + 8 new PuzzleWarnings tests).
+
+# CHANGESET — Tranche 7.3
+
+## Summary
+Added the deterministic episode/role/cast/shuffle architecture as pure modules: Cast and Role constants, seeded `ShuffleEngine` with `mulberry32`, structural `EpisodeValidator`, YAML `EpisodeLoader`, mad-lib `DialogueSlots`, and metadata-only `EncounterRegistry`. Added `docs/EPISODE-SCHEMA.md`, the `Episode Architecture` section in `docs/MYSTERY-BIBLE.md`, the minimal `test/fixtures/episode-base.yaml` fixture, and unit tests for each module. No authored episode content, GameState changes, UI wiring, assets, LLM/network calls, or changes to Consierge64/PlayerController/SceneManager.
+
+## Files Created
+- `docs/tranches/Tranche-7.3.md`
+- `docs/EPISODE-SCHEMA.md`
+- `src/engine/mystery/Cast.js`
+- `src/engine/mystery/Roles.js`
+- `src/engine/mystery/ShuffleEngine.js`
+- `src/engine/mystery/EpisodeValidator.js`
+- `src/engine/mystery/EpisodeLoader.js`
+- `src/engine/mystery/DialogueSlots.js`
+- `src/engine/mystery/EncounterRegistry.js`
+- `test/fixtures/episode-base.yaml`
+- `test/Cast.test.js`
+- `test/Roles.test.js`
+- `test/ShuffleEngine.test.js`
+- `test/EpisodeValidator.test.js`
+- `test/EpisodeLoader.test.js`
+- `test/DialogueSlots.test.js`
+- `test/EncounterRegistry.test.js`
+
+## Files Modified
+- `docs/MYSTERY-BIBLE.md`
+- `docs/CHANGESET.md`
+
+## Assumptions
+- `roles.boss` is optional in validation; if omitted the client-side `ShuffleEngine` falls back to the fixed `headLibrarian` boss from `ROLES.boss.fixedCast`. When present, it may specify `fixed` and/or a `pool`; `ShuffleEngine` uses `fixed` first, then a seeded pick from `pool`.
+- Shufflable role pools may overlap as long as there are enough distinct cast members for the draw; `ShuffleEngine` filters already-assigned cast and throws if a role has no available member. The validator only enforces distinct fixed cast ids when all four shufflable pools have size 1, matching the spec's simple check.
+- `shuffleEpisode` treats non-shuffle-pool zones that are not finale/boss/tutorial as tutorial-category (ordered first with tier 0 or their declared `tier`), since the fixture and schema only use the four named categories.
+- Zone ordering verifies tutorial first, then the shuffled middle `shufflePool` zones, then boss, then finale; tests assert the middle pair as a set because their order is seed-dependent.
+- `DialogueSlots.listSlots` returns names in appearance order without deduplication; `fillTemplate` preserves a slot literal when the key is absent or explicitly `undefined`.
+- `EpisodeLoader.loadEpisodeFromYaml` returns `{ valid: false, errors }` with a `YAML parse error` message rather than throwing for malformed YAML.
+- `EpisodeValidator` accepts optional `encounters` and `recipes` (absent is allowed) while enforcing uniqueness and referential integrity when present.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/CaseValidator.test.js (12 tests) 13ms
+ ✓ test/MethodDrift.test.js (5 tests) 16ms
+ ✓ test/GameState.test.js (6 tests) 18ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 27ms
+ ✓ test/Dialectic.test.js (6 tests) 18ms
+ ✓ test/GlbContract.test.js (29 tests) 51ms
+ ✓ test/MapData.test.js (7 tests) 8ms
+ ✓ test/GameStateProgression.test.js (5 tests) 12ms
+ ✓ test/MysteryProviders.test.js (4 tests) 11ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 38ms
+ ✓ test/DialogueSlots.test.js (5 tests) 12ms
+ ✓ test/GameStateMystery.test.js (6 tests) 22ms
+ ✓ test/Movement.test.js (10 tests) 16ms
+ ✓ test/CameraRig.test.js (3 tests) 7ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 137ms
+ ✓ test/EpisodeValidator.test.js (15 tests) 47ms
+ ✓ test/Outline.test.js (6 tests) 25ms
+ ✓ test/Consierge64.test.js (27 tests) 340ms
+ ✓ test/RemoteReporter.test.js (7 tests) 20ms
+ ✓ test/Faculties.test.js (4 tests) 12ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 40ms
+ ✓ test/DaemonBias.test.js (3 tests) 5ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 12ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 4ms
+ ✓ test/EventBus.test.js (3 tests) 5ms
+ ✓ test/RoomData.test.js (4 tests) 7ms
+ ✓ test/Cast.test.js (4 tests) 7ms
+ ✓ test/Roles.test.js (4 tests) 7ms
+ ✓ test/LivesOverlay.test.js (2 tests) 39ms
+
+ Test Files  29 passed (29)
+      Tests  219 passed (219)
+   Start at  11:26:27
+   Duration  2.19s (transform 657ms, setup 0ms, collect 1.97s, tests 973ms, environment 18.23s, prepare 3.70s)
+```
+Result: PASS — all 219 tests pass across 29 test files (177 existing tests + 42 new tests: 4 Cast, 4 Roles, 8 ShuffleEngine, 15 EpisodeValidator, 3 EpisodeLoader, 5 DialogueSlots, 3 EncounterRegistry).
