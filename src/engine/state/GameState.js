@@ -1,4 +1,6 @@
 import { FACULTY_IDS } from '../mystery/Faculties.js';
+import { LEVEL_THRESHOLDS } from '../progression/Experience.js';
+import { getPerk, computeFacultyModifiers } from '../progression/Perks.js';
 
 /**
  * GameState holds the transient state of a DarkLib session: lives, solved
@@ -53,6 +55,10 @@ export default class GameState {
     this.character = null;
     this.flags = {};
     this.zoneLayout = [];
+    this.experience = 0;
+    this.level = 1;
+    this.perkPoints = 0;
+    this.perks = [];
     this.solvedPuzzles = new Set();
     this.inventory = [];
     this.currentNodeId = null;
@@ -661,6 +667,138 @@ export default class GameState {
   }
 
   /**
+   * Returns the accumulated experience points.
+   * @returns {number}
+   */
+  getExperience() {
+    return this.experience;
+  }
+
+  /**
+   * Returns the current level (1-based).
+   * @returns {number}
+   */
+  getLevel() {
+    return this.level;
+  }
+
+  /**
+   * Returns the current unspent perk points.
+   * @returns {number}
+   */
+  getPerkPoints() {
+    return this.perkPoints;
+  }
+
+  /**
+   * Returns a copy of the owned perk ids.
+   * @returns {string[]}
+   */
+  getPerks() {
+    return [...this.perks];
+  }
+
+  /**
+   * Adds a positive integer amount of experience and applies any level-ups.
+   * Each level-up grants one Editorial Calibration and one Perk Point and
+   * emits `levelUp`; a single `experienceChanged` is emitted after the loop.
+   * @param {number} amount
+   * @returns {{ experience: number, level: number, levelsGained: number }}
+   */
+  addExperience(amount) {
+    if (!Number.isInteger(amount) || amount < 1) {
+      return { experience: this.experience, level: this.level, levelsGained: 0 };
+    }
+
+    this.experience += amount;
+    let levelsGained = 0;
+
+    while (
+      this.level < LEVEL_THRESHOLDS.length &&
+      this.experience >= LEVEL_THRESHOLDS[this.level]
+    ) {
+      this.level += 1;
+      levelsGained += 1;
+      this.grantCalibrations(1);
+      this.perkPoints += 1;
+      if (this.eventBus) {
+        this.eventBus.emit('levelUp', {
+          level: this.level,
+          xp: this.experience,
+          calibrationGranted: 1,
+          perkPointsGranted: 1,
+        });
+      }
+    }
+
+    if (this.eventBus) {
+      this.eventBus.emit('experienceChanged', {
+        experience: this.experience,
+        level: this.level,
+      });
+    }
+    return { experience: this.experience, level: this.level, levelsGained };
+  }
+
+  /**
+   * Spends a perk point to unlock a perk.
+   * @param {string} perkId
+   * @returns {{ ok: boolean, perkPoints?: number, error?: string }}
+   */
+  addPerk(perkId) {
+    const perk = getPerk(perkId);
+    if (!perk) {
+      return { ok: false, error: 'UNKNOWN_PERK' };
+    }
+    if (this.perks.includes(perkId)) {
+      return { ok: false, error: 'ALREADY_OWNED' };
+    }
+    if (this.perkPoints <= 0) {
+      return { ok: false, error: 'NO_PERK_POINTS' };
+    }
+    this.perkPoints -= 1;
+    this.perks.push(perkId);
+    if (this.eventBus) {
+      this.eventBus.emit('perkSelected', {
+        perkId,
+        perk,
+        perkPoints: this.perkPoints,
+      });
+    }
+    return { ok: true, perkPoints: this.perkPoints };
+  }
+
+  /**
+   * Returns the total boon/detractor delta for a faculty from owned perks.
+   * @param {string} facultyId
+   * @returns {number}
+   */
+  getFacultyModifiers(facultyId) {
+    return computeFacultyModifiers(this.perks)[facultyId] || 0;
+  }
+
+  /**
+   * Returns the effective faculty value (base + perk modifiers), clamped 0..4.
+   * @param {string} facultyId
+   * @returns {number}
+   */
+  getEffectiveFaculty(facultyId) {
+    const base = this.getFaculty(facultyId) ?? 0;
+    const modifier = this.getFacultyModifiers(facultyId);
+    return Math.max(0, Math.min(4, base + modifier));
+  }
+
+  /**
+   * Returns an object of all effective faculty values.
+   * @returns {Object<string, number>}
+   */
+  getEffectiveFaculties() {
+    return Object.fromEntries(
+      FACULTY_IDS.map((id) => [id, this.getEffectiveFaculty(id)])
+    );
+  }
+
+  /**
    * Returns the accumulated Method Drift points for a faculty.
    * @param {string} facultyId
    * @returns {number}
@@ -743,6 +881,10 @@ export default class GameState {
       caseState: this.getCaseState(),
       flags: { ...this.flags },
       character: this.getCharacter(),
+      experience: this.experience,
+      level: this.level,
+      perkPoints: this.perkPoints,
+      perks: [...this.perks],
     };
   }
 
@@ -866,6 +1008,19 @@ export default class GameState {
 
     this.flags =
       gs.flags && typeof gs.flags === 'object' ? { ...gs.flags } : {};
+
+    this.experience = Number.isFinite(gs.experience)
+      ? Math.max(0, Math.floor(gs.experience))
+      : 0;
+    this.level = Number.isFinite(gs.level)
+      ? Math.max(1, Math.min(LEVEL_THRESHOLDS.length, Math.floor(gs.level)))
+      : 1;
+    this.perkPoints = Number.isFinite(gs.perkPoints)
+      ? Math.max(0, Math.floor(gs.perkPoints))
+      : 0;
+    this.perks = Array.isArray(gs.perks)
+      ? gs.perks.filter((perkId) => Boolean(getPerk(perkId)))
+      : [];
 
     this.character =
       gs.character && typeof gs.character === 'object'

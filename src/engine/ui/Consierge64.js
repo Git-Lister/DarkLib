@@ -7,6 +7,8 @@
 import { FACULTY_IDS, FACULTIES } from '../mystery/Faculties.js';
 import { getDaemonBias, biasLine } from '../mystery/DaemonBias.js';
 import { ROLES, SHUFFLABLE_ROLES } from '../mystery/Roles.js';
+import { TAROT_META, PERKS } from '../progression/Perks.js';
+import { xpToNext } from '../progression/Experience.js';
 
 const TABS = [
   { id: 'archive', label: 'ARCHIVE' },
@@ -15,6 +17,7 @@ const TABS = [
   { id: 'caseBoard', label: 'CASE BOARD' },
   { id: 'accuse', label: 'ACCUSE' },
   { id: 'status', label: 'STATUS' },
+  { id: 'tarot', label: 'TAROT' },
 ];
 
 const TAB_IDS = TABS.map((tab) => tab.id);
@@ -34,6 +37,9 @@ const STATE_EVENTS = [
   'calibrationSpent',
   'badTakeLogged',
   'nodeArrived',
+  'experienceChanged',
+  'levelUp',
+  'perkSelected',
 ];
 
 const MOVEMENT_KEYS = new Set([
@@ -301,6 +307,7 @@ export class Consierge64 {
     this.overlay = null;
     this.hudButton = null;
     this.mounted = false;
+    this.onSpendPerk = null;
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onStateChanged = this._onStateChanged.bind(this);
     this._onHudClick = this._onHudClick.bind(this);
@@ -448,7 +455,7 @@ export class Consierge64 {
       this.close();
       return;
     }
-    if (key >= '1' && key <= '6') {
+    if (key >= '1' && key <= '7') {
       e.preventDefault();
       this.activeTab = TAB_IDS[Number(key) - 1];
       this._render();
@@ -474,8 +481,8 @@ export class Consierge64 {
 
     const objectiveHint = this._objectiveHint();
     const footerText = objectiveHint
-      ? `[~] toggle  [ESC] close  [1-6] tabs  ·  ${objectiveHint}`
-      : '[~] toggle  [ESC] close  [1-6] tabs';
+      ? `[~] toggle  [ESC] close  [1-7] tabs  ·  ${objectiveHint}`
+      : '[~] toggle  [ESC] close  [1-7] tabs';
 
     this.overlay.innerHTML = `
       <div class="c64-window">
@@ -509,6 +516,8 @@ export class Consierge64 {
         return this._renderAccuse();
       case 'status':
         return this._renderStatus();
+      case 'tarot':
+        return this._renderTarot();
       default:
         return '';
     }
@@ -835,6 +844,67 @@ export class Consierge64 {
         <div>CALIBRATIONS: ${calibrations}</div>
         <div>BAD TAKES: ${badTakes.length}</div>
       </div>
+      <div class="c64-status-block">
+        <div>LEVEL: ${this.gameState.getLevel ? this.gameState.getLevel() : 1}</div>
+        <div>XP: ${this.gameState.getExperience ? this.gameState.getExperience() : 0}</div>
+        <div>PERK POINTS: ${this.gameState.getPerkPoints ? this.gameState.getPerkPoints() : 0}</div>
+      </div>
+    `;
+  }
+
+  _renderTarot() {
+    const level = this.gameState.getLevel ? this.gameState.getLevel() : 1;
+    const xp = this.gameState.getExperience ? this.gameState.getExperience() : 0;
+    const perkPoints = this.gameState.getPerkPoints
+      ? this.gameState.getPerkPoints()
+      : 0;
+    const calibrations = this.gameState.getCalibrations
+      ? this.gameState.getCalibrations()
+      : 0;
+    const remaining = xpToNext(xp, level);
+    const nextTotal = remaining === 0 ? 'MAX' : xp + remaining;
+    const bias = getDaemonBias(this.gameState);
+    const owned = new Set(this.gameState.getPerks ? this.gameState.getPerks() : []);
+
+    const cards = FACULTY_IDS.map((id) => {
+      const meta = TAROT_META[id] || {};
+      const faculty = FACULTIES[id] || { name: id };
+      const base = this.gameState.getFaculty(id) ?? 0;
+      const effective = this.gameState.getEffectiveFaculty
+        ? this.gameState.getEffectiveFaculty(id)
+        : base;
+      const modifier = this.gameState.getFacultyModifiers
+        ? this.gameState.getFacultyModifiers(id)
+        : 0;
+      const pips = '█'.repeat(Math.max(0, Math.min(4, effective))) +
+        '░'.repeat(Math.max(0, 4 - Math.max(0, Math.min(4, effective))));
+      const modifierLabel = modifier !== 0 ? ` (${base}${modifier > 0 ? '+' : ''}${modifier})` : ` (${base})`;
+      const biasTags = [];
+      if (bias.dominant.includes(id)) biasTags.push('DOMINANT');
+      if (bias.weak.includes(id)) biasTags.push('WEAK');
+      const biasLabel = biasTags.length > 0 ? `<span class="c64-tag">[${biasTags.join('/')}]</span>` : '';
+      const perk = PERKS.find((entry) => entry.facultyId === id && owned.has(entry.id));
+      const perkLine = perk
+        ? `${escapeHtml(perk.name)} — ${escapeHtml(perk.boonText)} / ${escapeHtml(perk.detractorText)}`
+        : 'NO PERK RECORDED';
+
+      return `
+        <div class="c64-status-block c64-tarot-card" data-faculty-id="${escapeHtml(id)}">
+          <div class="c64-tarot-head">${escapeHtml(meta.numeral || '')} — ${escapeHtml(meta.arcana || id.toUpperCase())}</div>
+          <div class="c64-tarot-name">${escapeHtml(faculty.name)} <span class="c64-tag">[${escapeHtml(meta.gang || '')}]</span></div>
+          <div class="c64-tarot-turf">${escapeHtml(meta.turf || '')}</div>
+          <div class="c64-pips">${pips}${modifierLabel}</div>
+          <div class="c64-tarot-perk">${perkLine} ${biasLabel}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="c64-status-block">
+        <div class="c64-section-title">PROGRESSION</div>
+        <div>LEVEL ${level} — XP ${xp}/${nextTotal} — PERK POINTS: ${perkPoints} — CALIBRATIONS: ${calibrations}</div>
+        <button type="button" class="c64-btn tarot-spend" ${perkPoints > 0 ? '' : 'disabled'}>SPEND PERK POINT (${perkPoints})</button>
+      </div>
+      ${cards}
     `;
   }
 
@@ -845,6 +915,15 @@ export class Consierge64 {
     const closeButton = overlay.querySelector('.c64-close');
     if (closeButton) {
       closeButton.addEventListener('click', () => this.close());
+    }
+
+    const spendButton = overlay.querySelector('.tarot-spend');
+    if (spendButton && !spendButton.disabled) {
+      spendButton.addEventListener('click', () => {
+        if (typeof this.onSpendPerk === 'function') {
+          this.onSpendPerk();
+        }
+      });
     }
 
     overlay.querySelectorAll('.c64-tab').forEach((tabButton) => {

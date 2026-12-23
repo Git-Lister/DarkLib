@@ -211,7 +211,9 @@ export function resolveTake(
   eventBus,
   gameState
 ) {
-  const facultyValue = gameState.getFaculty(take.facultyId) ?? 0;
+  const facultyValue = gameState.getEffectiveFaculty
+    ? gameState.getEffectiveFaculty(take.facultyId)
+    : gameState.getFaculty(take.facultyId) ?? 0;
   const success = facultyValue >= difficulty;
   const margin = facultyValue - difficulty;
 

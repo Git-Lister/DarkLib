@@ -124,6 +124,10 @@ export function normalizeGameState(gs) {
     caseState: normalizeCaseState(source.caseState),
     flags: source.flags && typeof source.flags === 'object' ? { ...source.flags } : {},
     character: normalizeCharacter(source.character),
+    experience: normalizeInteger(source.experience, 0),
+    level: normalizeInteger(source.level, 1),
+    perkPoints: normalizeInteger(source.perkPoints, 0),
+    perks: Array.isArray(source.perks) ? [...source.perks] : [],
   };
 }
 

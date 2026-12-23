@@ -56,6 +56,11 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - Retry after Game Over restores Composure and Fortitude and preserves clues, items, solved puzzles and case progress.
 - Any accusation is allowed. A deterministic validator decides correct/wrong ending. Every case has a correct ending; wrong endings are valid play.
 
+### Progression, Perks & Tarot Faculties (7.8)
+- **XP/levels**: clues, recipes, encounters, puzzles, the boss and the finale award XP (`clue 10, recipe 10, encounter 15, puzzle 10, boss 25, finale 30`); level thresholds are `[0, 60, 140, 250, 400]` for levels 1..5. Each level-up grants one Editorial Calibration and one Perk Point.
+- **Double-edged Perks**: one perk per Faculty grants a boon (+1 effective Faculty) and a detractor (-1 effective Faculty). Effective Faculty = base + perk modifiers, clamped 0..4, and is what the deterministic Dialectic check resolves against (Daemon bias still reads base values).
+- **Tarot presentation**: Consierge64's 7th TAROT tab presents each Faculty as a Tarot-style card (Roman numeral + arcana, gang/turf, effective pips, boon/detractor line, daemon-bias tag) and a "SPEND PERK POINT" action opens the PerkSelectionPanel.
+
 ### Implementation rules (7.2)
 - Method Drift threshold: 3 uses of a Faculty raises it by +1 (max 3) and resets drift to 0.
 - A threshold use at Faculty 3 triggers a caricature overreach Bad Take (`CARICATURE_OVERREACH`) and does not exceed 3.

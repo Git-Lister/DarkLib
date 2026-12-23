@@ -216,6 +216,31 @@ describe('SaveSystem serialization', () => {
       registry_encounter: true,
     });
   });
+
+  it('preserves experience, level, perk points and perks across round-trip', () => {
+    gameState.addExperience(140); // level 3, 2 perk points
+    gameState.addPerk('statute_procedural');
+    const snapshot = serializeGame({
+      gameState,
+      episodeRuntime: runtime,
+      sceneMeta: { scene: 'map', roomId: null, currentNodeId: null, player: { x: 0, z: 10.5 } },
+    });
+
+    const restored = deserializeGame(JSON.parse(JSON.stringify(snapshot)));
+    expect(restored.gameState.experience).toBe(140);
+    expect(restored.gameState.level).toBe(3);
+    expect(restored.gameState.perkPoints).toBe(1);
+    expect(restored.gameState.perks).toEqual(['statute_procedural']);
+
+    const freshEventBus = new EventBus();
+    const fresh = new GameState(freshEventBus);
+    fresh.restoreSnapshot(snapshot.gameState);
+    expect(fresh.getExperience()).toBe(140);
+    expect(fresh.getLevel()).toBe(3);
+    expect(fresh.getPerkPoints()).toBe(1);
+    expect(fresh.getPerks()).toEqual(['statute_procedural']);
+    expect(fresh.getEffectiveFaculty('statute')).toBe(2); // base 1 + boon
+  });
 });
 
 describe('SaveSystem storage', () => {

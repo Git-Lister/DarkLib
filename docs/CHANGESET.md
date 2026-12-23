@@ -3140,3 +3140,137 @@ Result: PASS — zero lint errors.
 
 ```
 Result: PASS — all 373 tests pass across 50 test files (345 baseline tests + 28 new tests).
+
+# CHANGESET — Tranche 7.8
+
+## Summary
+Adds XP/level progression, double-edged Perks and a Tarot-style Faculty presentation. `Experience` (pure) defines XP rewards per action kind and the 1..5 level thresholds; `Perks` (pure) defines 7 double-edged perks (boon +1 / detractor -1) plus Tarot arcana metadata. `GameState` gains `experience`, `level`, `perkPoints` and `perks`, with `addExperience` (level-ups grant +1 calibration and +1 perk point), `addPerk`, `getFacultyModifiers`, `getEffectiveFaculty` (clamped 0..4) and `getEffectiveFaculties`; the new fields are serialized/restored and new `experienceChanged`, `levelUp` and `perkSelected` events are emitted. `Dialectic.resolveTake` now resolves against `getEffectiveFaculty` when available (identical to base behaviour with no perks). Consierge64 gains a 7th TAROT tab (after STATUS, key `7`) rendering 7 Tarot cards plus a "SPEND PERK POINT" action that opens the new `PerkSelectionPanel`, and STATUS shows a LEVEL/XP/PERK POINTS line. `main.js` wires live XP awards for clue/recipe/puzzle/encounter/boss/finale events.
+
+## Files Created
+- `docs/tranches/Tranche-7.8.md`
+- `src/engine/progression/Experience.js`
+- `src/engine/progression/Perks.js`
+- `src/engine/ui/PerkSelectionPanel.js`
+- `test/Experience.test.js`
+- `test/Perks.test.js`
+- `test/PerkSelectionPanel.test.js`
+
+## Files Modified
+- `docs/BACKLOG.md`
+- `docs/CHANGESET.md`
+- `docs/MYSTERY-BIBLE.md`
+- `src/engine/state/GameState.js`
+- `src/engine/mystery/Dialectic.js`
+- `src/engine/save/SaveSystem.js`
+- `src/engine/ui/Consierge64.js`
+- `src/main.js`
+- `test/Consierge64.test.js`
+- `test/SaveSystem.test.js`
+
+## Leveling & perks
+- `Experience.XP_REWARDS = { clue: 10, recipe: 10, encounter: 15, puzzle: 10, boss: 25, finale: 30 }` and `LEVEL_THRESHOLDS = [0, 60, 140, 250, 400]` (levels 1..5). `levelForXp`/`xpToNext` are pure helpers.
+- `Perks.PERKS` holds 7 perks (one per Faculty): `statute_procedural`, `forensics_microfilm`, `auteur_method`, `deadpan_overdue`, `blunt_shelver`, `reception_bedside`, `paranoid_static`, each with `boon` (+1 effective) and `detractor` (-1 effective) as specified. `TAROT_META` maps each Faculty to numeral/arcana/gang/turf.
+- `GameState.addExperience` loops level-ups (each grants +1 calibration via `grantCalibrations` and +1 perk point), emits `levelUp` per level and `experienceChanged` once. `addPerk` validates known/not-owned/points-available and emits `perkSelected`. `getEffectiveFaculty` = clamp(base + modifiers, 0, 4).
+- `Dialectic.resolveTake` uses `getEffectiveFaculty` when present, keeping existing no-perk tests green. `getDaemonBias` continues to read base `getFaculty`.
+
+## UI
+- Consierge64 `TABS` now ends with `tarot`; `_onKeyDown` accepts key `7` and the footer reads `[1-7] tabs` (no existing test asserted the exact footer). `_renderTarot` renders 7 `.c64-tarot-card` entries (numeral/arcana, gang/turf, effective pips with `(base±mod)` annotation, daemon-bias tag, owned-perk or `NO PERK RECORDED`) plus a progression header (`LEVEL N — XP x/y — PERK POINTS — CALIBRATIONS`) and a disabled-when-zero `SPEND PERK POINT` button wired to `onSpendPerk`. `_renderStatus` gains a LEVEL/XP/PERK POINTS block. `STATE_EVENTS` now includes `experienceChanged`, `levelUp`, `perkSelected`.
+- `PerkSelectionPanel` lists unowned perks (boon/detractor text), shows owned perks, handles `NO PERK POINTS AVAILABLE`, and closes on ESC/CLOSE with movement-key lock.
+
+## XP hooks
+- `main.js` awards XP on live events only: `clueDiscovered` (clue), `clueLinked` (recipe), `puzzleSolved` (puzzle), `encounterResolved` success (encounter), and `episodeStageChanged` for stage 3 (boss) and stage 4 (finale). Restore/load sets state directly and emits none of these, so no XP is awarded on load. Boss/finale awards are single-fire because `setStage` emits only on change.
+
+## Assumptions
+- Effective Faculty is clamped 0..4 (base max 3 plus a single boon); multiple stacked modifiers still clamp at 4.
+- XP awards on `clueDiscovered` are naturally de-duplicated by `GameState.addClue` (which only emits for genuinely new clues).
+- Perk Points are not auto-spent; the player spends them from the TAROT tab, avoiding interruption during dialogue.
+- `consierge.onSpendPerk` is a plain property set by `main.js` so Consierge64 stays decoupled and jsdom-testable.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- No existing tests were modified beyond `test/Consierge64.test.js` (two added TAROT tests) and `test/SaveSystem.test.js` (one added round-trip test); all 373 baseline tests remain green.
+- Added 24 new tests (8 Experience, 9 Perks, 4 PerkSelectionPanel, 2 Consierge64, 1 SaveSystem) for 397 total.
+- No LLM/network, no new assets, no `npm run generate-assets`, no `npm run dev`, no visual polish, no accusation rework, no generative layers.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 12ms
+ ✓ test/GlbContract.test.js (29 tests) 37ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 24ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 37ms
+ ✓ test/ZoneSpread.test.js (8 tests) 38ms
+ ✓ test/GameStateMystery.test.js (6 tests) 9ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 76ms
+ ✓ test/MethodDrift.test.js (5 tests) 9ms
+ ✓ test/Dialectic.test.js (6 tests) 13ms
+ ✓ test/InteractAffordance.test.js (9 tests) 9ms
+ ✓ test/CaseValidator.test.js (12 tests) 11ms
+ ✓ test/Experience.test.js (8 tests) 9ms
+ ✓ test/Perks.test.js (9 tests) 9ms
+ ✓ test/CharacterCreation.test.js (12 tests) 170ms
+ ✓ test/DialogueFlow.test.js (6 tests) 85ms
+ ✓ test/NewGameFlow.test.js (3 tests) 131ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 180ms
+ ✓ test/TutorialFlow.test.js (8 tests) 169ms
+ ✓ test/Consierge64.test.js (33 tests) 651ms
+ ✓ test/GameStateProgression.test.js (5 tests) 11ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 41ms
+ ✓ test/EncounterPanel.test.js (5 tests) 174ms
+ ✓ test/RemoteReporter.test.js (7 tests) 20ms
+ ✓ test/BootFlow.test.js (9 tests) 13ms
+ ✓ test/MainMenu.test.js (6 tests) 170ms
+ ✓ test/GameState.test.js (7 tests) 15ms
+ ✓ test/Outline.test.js (6 tests) 9ms
+ ✓ test/CharacterCreationIntegration.test.js (4 tests) 136ms
+ ✓ test/DialoguePanel.test.js (5 tests) 107ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 125ms
+ ✓ test/SceneManagerFaint.test.js (3 tests) 13ms
+ ✓ test/EndingOverlay.test.js (3 tests) 103ms
+ ✓ test/HudGating.test.js (5 tests) 130ms
+ ✓ test/MapReentry.test.js (3 tests) 8ms
+ ✓ test/MysteryProviders.test.js (4 tests) 13ms
+ ✓ test/CameraRig.test.js (3 tests) 8ms
+ ✓ test/FinaleFlow.test.js (2 tests) 25ms
+ ✓ test/DialogueSlots.test.js (5 tests) 7ms
+ ✓ test/Faculties.test.js (4 tests) 8ms
+ ✓ test/MapData.test.js (7 tests) 7ms
+ ✓ test/RoomData.test.js (5 tests) 6ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 40ms
+ ✓ test/Cast.test.js (4 tests) 4ms
+ ✓ test/LivesOverlay.test.js (4 tests) 55ms
+ ✓ test/DaemonBias.test.js (3 tests) 8ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 4ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 12ms
+ ✓ test/EventBus.test.js (3 tests) 4ms
+ ✓ test/Roles.test.js (4 tests) 5ms
+ ✓ test/PerkSelectionPanel.test.js (4 tests) 164ms
+ ✓ test/SaveSystem.test.js (13 tests) 61ms
+ ✓ test/IntroSequence.test.js (7 tests) 1042ms
+   ✓ IntroSequence > completes naturally with a fast interval 1008ms
+
+ Test Files  53 passed (53)
+      Tests  397 passed (397)
+   Start at  14:36:30
+   Duration  4.20s (transform 1.29s, setup 0ms, collect 5.83s, tests 4.95s, environment 35.39s, prepare 6.93s)
+
+```
+Result: PASS — all 397 tests pass across 53 test files (373 baseline tests + 24 new tests).

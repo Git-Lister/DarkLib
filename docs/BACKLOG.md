@@ -7,7 +7,7 @@
 - [ ] Item display names in Consierge64 ITEMS tab (library_card → New Starter Library Card)
 - [x] NPCs/zones spread beyond single room (7.7)
 - [x] Encounter variety & zone spread (7.7)
-- [ ] Leveling, perks & Tarot faculties (7.8)
+- [x] Leveling, perks & Tarot faculties — implemented in Tranche 7.8
 - [ ] Accusation rework (7.9)
 - [ ] Visual polish: global brightness, map scale in frame, non-library window treatment
 - [ ] Intro year wording — single hazy year glyph line (remove "or perhaps" clause)

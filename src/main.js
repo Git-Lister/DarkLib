@@ -12,6 +12,8 @@ import EndingOverlay from './engine/ui/EndingOverlay.js';
 import IntroSequence from './engine/ui/IntroSequence.js';
 import MainMenu from './engine/ui/MainMenu.js';
 import EncounterPanel from './engine/ui/EncounterPanel.js';
+import PerkSelectionPanel from './engine/ui/PerkSelectionPanel.js';
+import { XP_REWARDS } from './engine/progression/Experience.js';
 import EpisodeRuntime from './engine/episode/EpisodeRuntime.js';
 import { BootFlow, STATES } from './engine/boot/BootFlow.js';
 import { resolveDialogueTake } from './engine/episode/DialogueFlow.js';
@@ -72,6 +74,14 @@ async function main() {
   const introSequence = new IntroSequence();
   const mainMenu = new MainMenu(eventBus);
   const encounterPanel = new EncounterPanel();
+  const perkSelectionPanel = new PerkSelectionPanel();
+  consierge.onSpendPerk = () => {
+    perkSelectionPanel.open({
+      gameState,
+      onSelect: () => {},
+      onClose: () => {},
+    });
+  };
   const bootFlow = new BootFlow({
     urlSearch:
       typeof window !== 'undefined' && window.location
@@ -304,6 +314,7 @@ async function main() {
     if (episodeRuntime.getStage() === 1) {
       episodeRuntime.setStage(2);
     }
+    gameState.addExperience(XP_REWARDS.clue);
     scheduleAutosave();
   });
 
@@ -311,6 +322,28 @@ async function main() {
   eventBus.on('nodeArrived', (payload) => {
     if (payload && payload.nodeId === 'library') {
       scheduleAutosave();
+    }
+  });
+
+  // Progression XP from recipe links, puzzles and resolved encounters.
+  eventBus.on('clueLinked', () => {
+    gameState.addExperience(XP_REWARDS.recipe);
+  });
+  eventBus.on('puzzleSolved', () => {
+    gameState.addExperience(XP_REWARDS.puzzle);
+  });
+  eventBus.on('encounterResolved', (payload) => {
+    if (payload && payload.success) {
+      gameState.addExperience(XP_REWARDS.encounter);
+    }
+  });
+  // Boss and finale stage awards fire once (setStage only emits on change).
+  eventBus.on('episodeStageChanged', (payload) => {
+    const stage = payload && payload.stage;
+    if (stage === 3) {
+      gameState.addExperience(XP_REWARDS.boss);
+    } else if (stage === 4) {
+      gameState.addExperience(XP_REWARDS.finale);
     }
   });
 
@@ -501,6 +534,7 @@ async function main() {
     mainMenu,
     introSequence,
     encounterPanel,
+    perkSelectionPanel,
     endingOverlay,
     sceneManager,
     saveSystem: { listSaves, saveAuto, getLatestSave },

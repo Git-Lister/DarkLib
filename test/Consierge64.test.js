@@ -171,6 +171,33 @@ describe('Consierge64', () => {
     }
   });
 
+  it('tarot tab shows seven arcana cards and a progression header', () => {
+    setup();
+    consierge.mount();
+    consierge.open();
+    key('7');
+
+    expect(document.querySelectorAll('.c64-tarot-card')).toHaveLength(7);
+    const content = document.querySelector('.c64-content').textContent;
+    expect(content).toContain('PROGRESSION');
+    expect(content).toContain('THE LEDGER');
+    expect(content).toContain('THE MICROFILMER');
+    expect(content).toContain('THE SILENCE');
+    expect(content).toContain('NO PERK RECORDED');
+  });
+
+  it('tarot progression reflects level and perk points after XP', () => {
+    const { gameState } = setup();
+    consierge.mount();
+    gameState.addExperience(60);
+    consierge.open();
+    key('7');
+
+    const content = document.querySelector('.c64-content').textContent;
+    expect(content).toContain('LEVEL 2');
+    expect(content).toContain('PERK POINTS: 1');
+  });
+
   it('case board shows empty state when caseId is null', () => {
     setup();
     consierge.mount();
