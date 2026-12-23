@@ -2998,3 +2998,145 @@ Result: PASS — zero lint errors.
 
 ```
 Result: PASS — all 345 tests pass across 47 test files (341 baseline tests + 4 new tests).
+
+# CHANGESET — Tranche 7.7
+
+## Summary
+Spreads the cast/gangs and encounters beyond the single Main Stacks room into multiple DarkLib interior rooms and implements real deterministic encounters. `RoomData` now defines four gang rooms (Registry, Periodicals & Microfilm, Drama & AV, Quiet Floor & Loans) with bidirectional doors to the Stacks hub. The episode YAML rewrites `zones` so the Stacks is a fixed Blunt Force hub, the four gang rooms are `shufflePool` zones sharing a four-faculty pool (distinct one-per-room assignment), the boss is Statute and the Forbidden finale is Paranoid Signal; `EpisodeValidator` accepts an optional `zone.roomId` and `ShuffleEngine` passes it through plus assigns each shuffle room a distinct faculty and a shuffle NPC role. New `EncounterFlow` resolves `bureaucracy`, `buddy`, `strangeHappening`, `sillyGore` and `action` encounters deterministically (Faculty takes through `resolveTake`, seed-hashed choices, clueOutput discovery, bad-take logging and Composure/Fortitude costs) with resolved-state tracking; `EncounterPanel` is the jsdom-testable modal; `PlayerController` emits `encounterInteracted`; `main.js` wires it; `InteriorScene` builds the new rooms, places per-room NPCs/encounter markers and adds colliders/lights. `boss`/`terminal`/`finale` keep reusing DialogueFlow/PuzzleRuntime/restricted-cabinet flows.
+
+## Files Created
+- `docs/tranches/Tranche-7.7.md`
+- `src/engine/episode/EncounterFlow.js`
+- `src/engine/ui/EncounterPanel.js`
+- `test/EncounterFlow.test.js`
+- `test/EncounterPanel.test.js`
+- `test/ZoneSpread.test.js`
+
+## Files Modified
+- `content/cases/darklib-state-of-the-art.yaml`
+- `docs/BACKLOG.md`
+- `docs/CHANGESET.md`
+- `docs/EPISODE-SCHEMA.md`
+- `docs/MYSTERY-BIBLE.md`
+- `src/engine/episode/EpisodeRuntime.js`
+- `src/engine/interact/InteractAffordance.js`
+- `src/engine/interior/InteriorScene.js`
+- `src/engine/interior/RoomData.js`
+- `src/engine/mystery/EpisodeValidator.js`
+- `src/engine/mystery/ShuffleEngine.js`
+- `src/engine/player/PlayerController.js`
+- `src/engine/save/SaveSystem.js`
+- `src/engine/state/GameState.js`
+- `src/main.js`
+- `test/GameStateMystery.test.js`
+- `test/RoomData.test.js`
+- `test/SaveSystem.test.js`
+
+## Zone spread
+- `RoomData.ROOMS` gains `registry` (-18,-15), `periodicals` (18,-15), `av_room` (-18,0), `quiet_floor` (18,0) as 14x12 shells; `DOORS` gains 8 bidirectional Stacks↔gang-room portals (10 doors total). `ROOM_IDS` is exported for the validator.
+- The episode now has 8 zones; `stacks` is a fixed `bluntForce` hub (no `shufflePool`), the four gang rooms are `shufflePool` with `facultyPool: [bluntForce, deadpan, auteur, forensics]` and `roomId` matching RoomData, `boss`/`forbidden` remain `statute`/`paranoidSignal` with `roomId: stacks`.
+- `ShuffleEngine` now assigns distinct faculties across shufflePool zones (filtering already-assigned faculties from each zone's own pool, so the existing 2-zone fixture is unchanged) and assigns `SHUFFLABLE_ROLES` by shuffle order to each shuffle zone; `roomId` is passed through to `instance.zones`.
+- Encounters map one varied kind per playable zone with existing clueOutputs: `stacks_encounter` (buddy → `clue_stacks_whisper`), `registry_encounter` (bureaucracy → `clue_catalogue_gap`), `periodicals_encounter` (sillyGore → `clue_demolition_manifest`), `av_encounter` (strangeHappening → `clue_rota_anomaly`), `quiet_encounter` (action → `clue_culprit_motive`), plus `boss_confrontation`/`finale_ritual`/tutorial pair. No new clues (the 11-clue set is unchanged), so `requiredEvidence` stays obtainable.
+- `EpisodeRuntime` stores a `zoneLayout` (roomId/faculty/role/encounters per zone) on `GameState` and exposes `getZoneLayout`, `getZoneByRoomId`, `getEncountersForZone`/`getEncountersForRoom`, `getEncounterById`, `isEncounterResolved`, `markEncounterResolved`. `InteriorScene` reads the layout to place one shuffle NPC per gang room, the boss in the Stacks, and one encounter marker per zone; gang rooms get ceiling/point lights and colliders; door placement now picks the correct wall (north/south/east/west) and offsets along the wall so adjacent portals don't overlap. `isEncounter` was added to `INTERACTABLE_FLAGS`.
+
+## Encounter runtime
+- `EncounterFlow.resolveEncounter` is pure and deterministic: `bureaucracy` resolves a Faculty take through `resolveTake` (failure logs a bad take and costs Composure when difficulty > 0); `buddy` picks the correct option via a seed hash (failure logs `BUDDY_FUMBLE`, Composure only when difficulty >= 2); `strangeHappening` succeeds when the take's Faculty matches the zone faculty (failure logs `PARANOID_MISS` and costs Composure); `sillyGore`/`action` resolve a choice against the seed hash (failure costs Fortitude; `action` also requires Faculty >= difficulty); `boss`/`terminal` return `DELEGATED`. Success discovers the `clueOutput`, records Faculty drift, marks the encounter resolved and emits `encounterResolved`. `markEncounterResolved`/`isEncounterResolved` live in `caseState.encountersResolved`, which is serialized/restored by `SaveSystem` (`normalizeCaseState` copies it) and `GameState.restoreSnapshot`.
+- `EncounterPanel` renders Faculty takes or choices, resolves via `EncounterFlow`, shows a LOG, closes on ESC/CLOSE, blocks movement keys, and shows `ENCOUNTER RESOLVED` with no grants when already resolved.
+
+## Backlog polish notes (recorded, not implemented)
+- Intro year wording — single hazy year glyph line (remove the "or perhaps" clause).
+- Library-card issuance & Consierge64 unlock ceremony + mapped hotkeys (TAB for terminal, `~` retained, modal movement lock).
+- Full polish pass after initial tranches (intro copy, HUD/hotkeys, visual brightness/scale, non-library windows, doorway/sign jank, accusation UX).
+
+## Assumptions
+- The 4 shuffle zones share one `facultyPool` and the ShuffleEngine guarantees a distinct faculty per room; the `bluntForce` faculty may therefore appear once in the fixed Stacks hub and once in a shuffled gang room (per the spec's pool).
+- Shuffle NPC roles are assigned to shuffle rooms by shuffle order (`rival`, `witness`, `culprit`, `redHerring` in order); the assignment is deterministic per seed and independent of cast `facultyLean`.
+- `getZoneByRole('culprit')` still returns the Stacks zone (the first non-tutorial/boss/finale zone), preserving existing EpisodeRuntime behaviour; the role's NPC is still placed via the zone layout.
+- The `zoneLayout` field on `GameState` is runtime-derived (recomputed by `EpisodeRuntime.init` on New Game and `restoreFromSnapshot` on load) and intentionally not persisted in the save snapshot.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- Two existing tests were minimally updated for the new data shapes (documented): `test/GameStateMystery.test.js` now expects `caseState.encountersResolved: {}`, and `test/RoomData.test.js` expects 10 doors and adds a gang-room door assertion. No other existing tests changed; all 345 baseline tests remain green.
+- Added 28 new tests (13 EncounterFlow, 5 EncounterPanel, 8 ZoneSpread, plus 1 SaveSystem and 1 RoomData addition) for 373 total.
+- No LLM/network, no new assets, no `npm run generate-assets`, no `npm run dev`, no leveling/perks/Tarot, no accusation rework, no generative layers. InteriorScene changes (new room shells, NPC/encounter placement, colliders, lights) reuse existing GLB templates and are not covered by jsdom tests (WebGL), but are kept behind the existing room-data and pure-layout tests.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 11ms
+ ✓ test/GlbContract.test.js (29 tests) 55ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 20ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 30ms
+ ✓ test/ZoneSpread.test.js (8 tests) 26ms
+ ✓ test/GameStateMystery.test.js (6 tests) 12ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 65ms
+ ✓ test/MethodDrift.test.js (5 tests) 10ms
+ ✓ test/Dialectic.test.js (6 tests) 12ms
+ ✓ test/InteractAffordance.test.js (9 tests) 7ms
+ ✓ test/CaseValidator.test.js (12 tests) 13ms
+ ✓ test/SaveSystem.test.js (12 tests) 40ms
+ ✓ test/EncounterFlow.test.js (13 tests) 54ms
+ ✓ test/CharacterCreation.test.js (12 tests) 184ms
+ ✓ test/DialogueFlow.test.js (6 tests) 86ms
+ ✓ test/NewGameFlow.test.js (3 tests) 140ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 230ms
+ ✓ test/TutorialFlow.test.js (8 tests) 164ms
+ ✓ test/Consierge64.test.js (31 tests) 558ms
+ ✓ test/GameStateProgression.test.js (5 tests) 49ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 38ms
+ ✓ test/EncounterPanel.test.js (5 tests) 201ms
+ ✓ test/RemoteReporter.test.js (7 tests) 19ms
+ ✓ test/BootFlow.test.js (9 tests) 14ms
+ ✓ test/MainMenu.test.js (6 tests) 217ms
+ ✓ test/GameState.test.js (7 tests) 15ms
+ ✓ test/Outline.test.js (6 tests) 49ms
+ ✓ test/CharacterCreationIntegration.test.js (4 tests) 162ms
+ ✓ test/DialoguePanel.test.js (5 tests) 128ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 233ms
+ ✓ test/SceneManagerFaint.test.js (3 tests) 14ms
+ ✓ test/EndingOverlay.test.js (3 tests) 97ms
+ ✓ test/HudGating.test.js (5 tests) 129ms
+ ✓ test/MapReentry.test.js (3 tests) 8ms
+ ✓ test/MysteryProviders.test.js (4 tests) 14ms
+ ✓ test/CameraRig.test.js (3 tests) 8ms
+ ✓ test/FinaleFlow.test.js (2 tests) 35ms
+ ✓ test/DialogueSlots.test.js (5 tests) 8ms
+ ✓ test/Faculties.test.js (4 tests) 10ms
+ ✓ test/MapData.test.js (7 tests) 13ms
+ ✓ test/RoomData.test.js (5 tests) 7ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 49ms
+ ✓ test/Cast.test.js (4 tests) 7ms
+ ✓ test/LivesOverlay.test.js (4 tests) 58ms
+ ✓ test/DaemonBias.test.js (3 tests) 8ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 5ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 12ms
+ ✓ test/EventBus.test.js (3 tests) 6ms
+ ✓ test/Roles.test.js (4 tests) 6ms
+ ✓ test/IntroSequence.test.js (7 tests) 1136ms
+   ✓ IntroSequence > completes naturally with a fast interval 1051ms
+
+ Test Files  50 passed (50)
+      Tests  373 passed (373)
+   Start at  14:23:22
+   Duration  3.69s (transform 1.20s, setup 0ms, collect 5.07s, tests 4.47s, environment 30.38s, prepare 6.07s)
+
+```
+Result: PASS — all 373 tests pass across 50 test files (345 baseline tests + 28 new tests).

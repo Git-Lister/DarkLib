@@ -11,6 +11,7 @@ import CharacterCreationPanel from './engine/ui/CharacterCreationPanel.js';
 import EndingOverlay from './engine/ui/EndingOverlay.js';
 import IntroSequence from './engine/ui/IntroSequence.js';
 import MainMenu from './engine/ui/MainMenu.js';
+import EncounterPanel from './engine/ui/EncounterPanel.js';
 import EpisodeRuntime from './engine/episode/EpisodeRuntime.js';
 import { BootFlow, STATES } from './engine/boot/BootFlow.js';
 import { resolveDialogueTake } from './engine/episode/DialogueFlow.js';
@@ -70,6 +71,7 @@ async function main() {
   const livesOverlay = new LivesOverlay(eventBus);
   const introSequence = new IntroSequence();
   const mainMenu = new MainMenu(eventBus);
+  const encounterPanel = new EncounterPanel();
   const bootFlow = new BootFlow({
     urlSearch:
       typeof window !== 'undefined' && window.location
@@ -417,6 +419,25 @@ async function main() {
     }
   });
 
+  eventBus.on('encounterInteracted', (payload) => {
+    if (!payload || !payload.encounterId) return;
+    const encounter = episodeRuntime.getEncounterById(payload.encounterId);
+    if (!encounter) return;
+    const zone = episodeRuntime
+      .getZoneLayout()
+      .find((entry) => entry.id === encounter.zoneId);
+    encounterPanel.open({
+      encounter,
+      zoneFaculty: zone ? zone.faculty : null,
+      gameState,
+      eventBus,
+      methodDrift,
+      runtime: episodeRuntime,
+      seed: episodeRuntime.getSeed() || 0,
+      onResolve: () => {},
+    });
+  });
+
   eventBus.on('episodeTerminalInteracted', (payload) => {
     const kind = payload && payload.kind;
     if (kind === 'tutorial') {
@@ -479,6 +500,7 @@ async function main() {
     characterCreationPanel,
     mainMenu,
     introSequence,
+    encounterPanel,
     endingOverlay,
     sceneManager,
     saveSystem: { listSaves, saveAuto, getLatestSave },

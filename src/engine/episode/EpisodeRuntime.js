@@ -76,6 +76,22 @@ export class EpisodeRuntime {
       npcs,
     });
 
+    this.gameState.setZoneLayout(
+      this.instance.zones.map((zone) => ({
+        id: zone.id,
+        name: zone.name,
+        area: zone.area,
+        roomId: zone.roomId || zone.area || null,
+        faculty: zone.faculty,
+        tier: zone.tier,
+        role: zone.role || null,
+        encounters: (zone.encounters || []).map((encounter) => ({ ...encounter })),
+        isTutorial: zone.isTutorial === true,
+        isBoss: zone.isBoss === true,
+        isFinale: zone.isFinale === true,
+      }))
+    );
+
     this.eventBus.emit('episodeStarted', {
       episodeId: this.instance.episodeId,
       seed: this.seed,
@@ -361,6 +377,83 @@ export class EpisodeRuntime {
       );
     }
     return zones.find((zone) => zone.id === role) || null;
+  }
+
+  /**
+   * Returns the runtime's zone layout (rooms, faculties, roles, encounters).
+   * @returns {Array<Object>}
+   */
+  getZoneLayout() {
+    return this.gameState.getZoneLayout();
+  }
+
+  /**
+   * Returns the zone whose roomId matches the given interior room id.
+   * @param {string} roomId
+   * @returns {Object|null}
+   */
+  getZoneByRoomId(roomId) {
+    return this.getZoneLayout().find((zone) => zone.roomId === roomId) || null;
+  }
+
+  /**
+   * Returns the encounters authored for a zone id.
+   * @param {string} zoneId
+   * @returns {Array<Object>}
+   */
+  getEncountersForZone(zoneId) {
+    const zone = this.getZoneLayout().find((entry) => entry.id === zoneId);
+    return zone && Array.isArray(zone.encounters) ? zone.encounters : [];
+  }
+
+  /**
+   * Returns the encounters authored for an interior room id.
+   * @param {string} roomId
+   * @returns {Array<Object>}
+   */
+  getEncountersForRoom(roomId) {
+    const zone = this.getZoneByRoomId(roomId);
+    return zone && Array.isArray(zone.encounters) ? zone.encounters : [];
+  }
+
+  /**
+   * Returns a single encounter by id, or null.
+   * @param {string} encounterId
+   * @returns {Object|null}
+   */
+  getEncounterById(encounterId) {
+    for (const zone of this.getZoneLayout()) {
+      const found = (zone.encounters || []).find(
+        (encounter) => encounter.id === encounterId
+      );
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /**
+   * Returns true once an encounter has been successfully resolved.
+   * @param {string} encounterId
+   * @returns {boolean}
+   */
+  isEncounterResolved(encounterId) {
+    const resolved = this.gameState.getCaseState().encountersResolved || {};
+    return Boolean(resolved[encounterId]);
+  }
+
+  /**
+   * Marks an encounter resolved exactly once; returns false if it was already
+   * resolved (prevents duplicate grants).
+   * @param {string} encounterId
+   * @returns {boolean}
+   */
+  markEncounterResolved(encounterId) {
+    const caseState = this.gameState.getCaseState();
+    const resolved = { ...(caseState.encountersResolved || {}) };
+    if (resolved[encounterId]) return false;
+    resolved[encounterId] = true;
+    this.gameState.setCaseState({ encountersResolved: resolved });
+    return true;
   }
 
   /**

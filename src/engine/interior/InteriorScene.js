@@ -24,7 +24,6 @@ import {
 import PlayerController from '../player/PlayerController.js';
 import InteractAffordanceSystem from '../interact/InteractAffordanceSystem.js';
 import { createNpcStandin } from '../episode/NpcStandin.js';
-import { SHUFFLABLE_ROLES } from '../mystery/Roles.js';
 
 // Fixed interior orthographic 3/4 camera: same elevation band as the exterior
 // 32° set camera, with a small -18° yaw so the east-wall exit door reads.
@@ -117,6 +116,27 @@ const FINALE_CABINET = {
   halfD: 0.35,
   rotation: 0
 };
+
+// Gang-room (registry / periodicals / av_room / quiet_floor) placements are
+// relative to each room centre. Each room hosts exactly one shuffle role and
+// one encounter marker, both pushed toward the back so doors stay clear.
+const GANG_ROOMS = ['registry', 'periodicals', 'av_room', 'quiet_floor'];
+const GANG_NPC_OFFSET = { dx: 0, dz: 2 };
+const GANG_LIGHT_POSITIONS = [
+  { dx: -3.4, dz: 0 },
+  { dx: 3.4, dz: 0 },
+  { dx: 0, dz: 3 }
+];
+const ENCOUNTER_MARKER_POSITIONS = {
+  stacks: { dx: 4, dz: 5 },
+  registry: { dx: 0, dz: -3 },
+  periodicals: { dx: 0, dz: -3 },
+  av_room: { dx: 0, dz: -3 },
+  quiet_floor: { dx: 0, dz: -3 }
+};
+const ENCOUNTER_MARKER_HALF_W = 0.7;
+const ENCOUNTER_MARKER_HALF_D = 0.4;
+const ENCOUNTER_KINDS_MARKED = ['bureaucracy', 'buddy', 'strangeHappening', 'sillyGore', 'action'];
 
 // The entrance desk is the 7.4.1 onboarding terminal only; the legacy
 // library-card-catalogue terminal puzzle is detached (YAML retained).
@@ -369,28 +389,7 @@ export default class InteriorScene {
       if (doorDef.from !== room.id) continue;
       const targetRoom = this.rooms.find((entry) => entry.id === doorDef.to);
       if (!targetRoom) continue;
-      if (targetRoom.z < room.z) {
-        // North wall door, facing +Z into this room (and toward the camera).
-        this._addDoorPortal(
-          room,
-          doorDef.doorId,
-          doorDef.to,
-          x,
-          z - halfD + WALL_THICKNESS / 2 + DOOR_DEPTH / 2,
-          0
-        );
-      } else {
-        // South wall return door, front facing +Z toward the fixed camera so
-        // the wired-glass/handle details read in the cutaway view.
-        this._addDoorPortal(
-          room,
-          doorDef.doorId,
-          doorDef.to,
-          x,
-          z + halfD - WALL_THICKNESS / 2 - DOOR_DEPTH / 2,
-          0
-        );
-      }
+      this._addDoorToTarget(room, targetRoom, doorDef);
     }
 
     if (room.id === 'entrance') {
@@ -410,6 +409,8 @@ export default class InteriorScene {
       this._addBookshelves(room);
       this._addFinaleCabinet(room);
       this._addLighting(room, STACKS_LIGHT_POSITIONS);
+    } else if (GANG_ROOMS.includes(room.id)) {
+      this._addLighting(room, GANG_LIGHT_POSITIONS);
     }
   }
 
@@ -575,6 +576,66 @@ export default class InteriorScene {
   }
 
   /**
+   * Places a bidirectional room-to-room door on the wall facing the target
+   * room, offset along the wall by the perpendicular delta so adjacent doors
+   * never overlap. Handles north/south and east/west walls.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @param {{id:string,x:number,z:number,w:number,d:number}} targetRoom
+   * @param {{doorId:string, to:string}} doorDef
+   * @returns {void}
+   */
+  _addDoorToTarget(room, targetRoom, doorDef) {
+    const dx = targetRoom.x - room.x;
+    const dz = targetRoom.z - room.z;
+    const halfW = room.w / 2;
+    const halfD = room.d / 2;
+    const inset = WALL_THICKNESS / 2 + DOOR_DEPTH / 2;
+
+    if (Math.abs(dz) >= Math.abs(dx)) {
+      const wx = room.x + Math.max(-halfW + 1.5, Math.min(halfW - 1.5, dx));
+      if (dz < 0) {
+        this._addDoorPortal(
+          room,
+          doorDef.doorId,
+          doorDef.to,
+          wx,
+          room.z - halfD + inset,
+          0
+        );
+      } else {
+        this._addDoorPortal(
+          room,
+          doorDef.doorId,
+          doorDef.to,
+          wx,
+          room.z + halfD - inset,
+          0
+        );
+      }
+    } else if (dx < 0) {
+      const wz = room.z + Math.max(-halfD + 1.5, Math.min(halfD - 1.5, dz));
+      this._addDoorPortal(
+        room,
+        doorDef.doorId,
+        doorDef.to,
+        room.x - halfW + inset,
+        wz,
+        -Math.PI / 2
+      );
+    } else {
+      const wz = room.z + Math.max(-halfD + 1.5, Math.min(halfD - 1.5, dz));
+      this._addDoorPortal(
+        room,
+        doorDef.doorId,
+        doorDef.to,
+        room.x + halfW - inset,
+        wz,
+        Math.PI / 2
+      );
+    }
+  }
+
+  /**
    * Adds a DoorPortal prop with portal userData.
    * @param {{id:string,x:number,z:number,w:number,d:number}} room
    * @param {string} doorId
@@ -633,8 +694,10 @@ export default class InteriorScene {
   }
 
   /**
-   * Asynchronously creates and adds NPC stand-ins for the stacks room from
-   * the hydrated GameState case NPCs.
+   * Asynchronously creates and adds the NPC stand-in(s) that belong to the
+   * current room (the shuffled gang role for gang rooms, or the boss for the
+   * stacks), from the hydrated GameState case NPCs and the runtime zone
+   * layout.
    * @param {{id:string,x:number,z:number,w:number,d:number}} room
    * @param {number} token
    * @returns {Promise<void>}
@@ -642,19 +705,27 @@ export default class InteriorScene {
   async _populateNpcs(room, token) {
     if (!this.gameState) return;
     const npcs = this.gameState.getCaseState().npcs || {};
-    const roles = [...SHUFFLABLE_ROLES, 'boss'];
+    const zone = this._zoneForRoom(room.id);
+
+    let rolesInRoom = [];
+    if (zone && zone.role) {
+      rolesInRoom = [zone.role];
+    } else if (room.id === 'stacks') {
+      rolesInRoom = ['boss'];
+    }
+
     const created = [];
     try {
-      for (const role of roles) {
+      for (const role of rolesInRoom) {
         const npc = npcs[role];
-        const pos = STACKS_NPC_POSITIONS[role];
-        if (!npc || !npc.castId || !pos) continue;
+        if (!npc || !npc.castId) continue;
         const group = await createNpcStandin({
           castId: npc.castId,
           role,
           eventBus: this.eventBus,
           gameState: this.gameState
         });
+        const pos = this._npcPositionFor(room, role);
         const worldX = room.x + pos.dx;
         const worldZ = room.z + pos.dz;
         group.position.set(worldX, 0, worldZ);
@@ -681,6 +752,75 @@ export default class InteriorScene {
       this.roomRoot.add(group);
       this.interactables.push(group);
     }
+    this._syncInteractables();
+  }
+
+  /**
+   * Returns the zone layout entry whose roomId matches the given room id.
+   * @param {string} roomId
+   * @returns {Object|null}
+   */
+  _zoneForRoom(roomId) {
+    const layout =
+      this.gameState && typeof this.gameState.getZoneLayout === 'function'
+        ? this.gameState.getZoneLayout()
+        : [];
+    return layout.find((zone) => zone.roomId === roomId) || null;
+  }
+
+  /**
+   * Returns the room-relative offset for an NPC role.
+   * @param {{id:string}} room
+   * @param {string} role
+   * @returns {{dx:number,dz:number}}
+   */
+  _npcPositionFor(room, role) {
+    if (room.id === 'stacks' && STACKS_NPC_POSITIONS[role]) {
+      return STACKS_NPC_POSITIONS[role];
+    }
+    if (GANG_ROOMS.includes(room.id)) {
+      return GANG_NPC_OFFSET;
+    }
+    return { dx: 0, dz: 0 };
+  }
+
+  /**
+   * Adds a subtle encounter marker prop per room from the zone layout for the
+   * non-delegated encounter kinds. The entrance desk and the finale cabinet
+   * are handled by their own flows and are skipped.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {void}
+   */
+  _addEncounterMarkers(room) {
+    if (room.id === 'entrance') return;
+    const zone = this._zoneForRoom(room.id);
+    if (!zone || !Array.isArray(zone.encounters)) return;
+    for (const encounter of zone.encounters) {
+      if (!encounter || !ENCOUNTER_KINDS_MARKED.includes(encounter.kind)) {
+        continue;
+      }
+      const pos = ENCOUNTER_MARKER_POSITIONS[room.id] || { dx: 0, dz: -3 };
+      const marker = this._createProp(
+        'cardCatalogue',
+        `EncounterMarker_${encounter.id}`
+      );
+      marker.position.set(room.x + pos.dx, 0, room.z + pos.dz);
+      marker.rotation.y = 0;
+      this._markDescendants(marker, {
+        isEncounter: true,
+        encounterId: encounter.id
+      });
+      this.roomRoot.add(marker);
+      this.interactables.push(marker);
+    }
+  }
+
+  /**
+   * Pushes the current door/interactable sets into the player controller and
+   * the affordance system.
+   * @returns {void}
+   */
+  _syncInteractables() {
     if (this.playerController) {
       this.playerController.setInteractables(this.interactables);
     }
@@ -797,6 +937,7 @@ export default class InteriorScene {
     this.flickerLights = [];
 
     this._buildRoom(room);
+    this._addEncounterMarkers(room);
     this.currentRoomId = roomId;
     this._positionInteriorCamera(room);
 
@@ -816,7 +957,7 @@ export default class InteriorScene {
       ]);
     }
 
-    if (room.id === 'stacks') {
+    if (room.id === 'stacks' || GANG_ROOMS.includes(room.id)) {
       this._populateNpcs(room, actorToken);
     }
 
@@ -890,14 +1031,39 @@ export default class InteriorScene {
         FINALE_CABINET.halfD,
         FINALE_CABINET.rotation
       ));
-      for (const pos of Object.values(STACKS_NPC_POSITIONS)) {
+      const boss = STACKS_NPC_POSITIONS.boss;
+      colliders.push({
+        type: 'circle',
+        x: room.x + boss.dx,
+        z: room.z + boss.dz,
+        r: STACKS_NPC_RADIUS
+      });
+      const stacksMarker = ENCOUNTER_MARKER_POSITIONS.stacks;
+      colliders.push(this._boxCollider(
+        room.x + stacksMarker.dx,
+        room.z + stacksMarker.dz,
+        ENCOUNTER_MARKER_HALF_W,
+        ENCOUNTER_MARKER_HALF_D,
+        0
+      ));
+    } else if (GANG_ROOMS.includes(room.id)) {
+      const zone = this._zoneForRoom(room.id);
+      if (zone && zone.role) {
         colliders.push({
           type: 'circle',
-          x: room.x + pos.dx,
-          z: room.z + pos.dz,
+          x: room.x + GANG_NPC_OFFSET.dx,
+          z: room.z + GANG_NPC_OFFSET.dz,
           r: STACKS_NPC_RADIUS
         });
       }
+      const marker = ENCOUNTER_MARKER_POSITIONS[room.id] || { dx: 0, dz: -3 };
+      colliders.push(this._boxCollider(
+        room.x + marker.dx,
+        room.z + marker.dz,
+        ENCOUNTER_MARKER_HALF_W,
+        ENCOUNTER_MARKER_HALF_D,
+        0
+      ));
     }
     return colliders;
   }

@@ -537,6 +537,12 @@ export default class PlayerController {
             });
             return;
           }
+          if (userData.isEncounter && this.eventBus) {
+            this.eventBus.emit('encounterInteracted', {
+              encounterId: userData.encounterId
+            });
+            return;
+          }
           if (userData.isEpisodeTerminal && this.eventBus) {
             this.eventBus.emit('episodeTerminalInteracted', {
               kind: userData.episodeTerminalKind || 'tutorial'

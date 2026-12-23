@@ -52,6 +52,7 @@ export default class GameState {
     );
     this.character = null;
     this.flags = {};
+    this.zoneLayout = [];
     this.solvedPuzzles = new Set();
     this.inventory = [];
     this.currentNodeId = null;
@@ -69,6 +70,7 @@ export default class GameState {
       stage: 0,
       npcs: {},
       accusations: [],
+      encountersResolved: {},
     };
     this.calibrations = 0;
     this.facultyDrift = Object.fromEntries(FACULTY_IDS.map((id) => [id, 0]));
@@ -552,6 +554,7 @@ export default class GameState {
       ...this.caseState,
       npcs: { ...this.caseState.npcs },
       accusations: [...this.caseState.accusations],
+      encountersResolved: { ...(this.caseState.encountersResolved || {}) },
     };
   }
 
@@ -582,6 +585,36 @@ export default class GameState {
    */
   getCalibrations() {
     return this.calibrations;
+  }
+
+  /**
+   * Returns the episode zone layout (rooms, faculties, roles, encounters)
+   * assigned by the runtime during shuffle.
+   * @returns {Array<Object>}
+   */
+  getZoneLayout() {
+    return this.zoneLayout.map((zone) => ({
+      ...zone,
+      encounters: Array.isArray(zone.encounters)
+        ? zone.encounters.map((encounter) => ({ ...encounter }))
+        : [],
+    }));
+  }
+
+  /**
+   * Stores the episode zone layout assigned by the runtime.
+   * @param {Array<Object>} layout
+   * @returns {void}
+   */
+  setZoneLayout(layout) {
+    this.zoneLayout = Array.isArray(layout)
+      ? layout.map((zone) => ({
+          ...zone,
+          encounters: Array.isArray(zone.encounters)
+            ? zone.encounters.map((encounter) => ({ ...encounter }))
+            : [],
+        }))
+      : [];
   }
 
   /**
@@ -823,6 +856,11 @@ export default class GameState {
         accusations: Array.isArray(gs.caseState.accusations)
           ? gs.caseState.accusations.map((entry) => ({ ...entry }))
           : [],
+        encountersResolved:
+          gs.caseState.encountersResolved &&
+          typeof gs.caseState.encountersResolved === 'object'
+            ? { ...gs.caseState.encountersResolved }
+            : {},
       };
     }
 

@@ -48,6 +48,10 @@ function normalizeCaseState(caseState) {
     accusations: Array.isArray(source.accusations)
       ? source.accusations.map((entry) => ({ ...entry }))
       : [],
+    encountersResolved:
+      source.encountersResolved && typeof source.encountersResolved === 'object'
+        ? { ...source.encountersResolved }
+        : {},
   };
 }
 

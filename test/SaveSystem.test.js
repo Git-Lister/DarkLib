@@ -195,6 +195,27 @@ describe('SaveSystem serialization', () => {
     expect(deserializeGame(undefined)).toBeNull();
     expect(deserializeGame('nope')).toBeNull();
   });
+
+  it('preserves encountersResolved across serialize/deserialize and restore', () => {
+    gameState.setCaseState({ encountersResolved: { registry_encounter: true } });
+    const snapshot = serializeGame({
+      gameState,
+      episodeRuntime: runtime,
+      sceneMeta: { scene: 'map', roomId: null, currentNodeId: null, player: { x: 0, z: 10.5 } },
+    });
+
+    const restored = deserializeGame(JSON.parse(JSON.stringify(snapshot)));
+    expect(restored.gameState.caseState.encountersResolved).toEqual({
+      registry_encounter: true,
+    });
+
+    const freshEventBus = new EventBus();
+    const fresh = new GameState(freshEventBus);
+    fresh.restoreSnapshot(snapshot.gameState);
+    expect(fresh.getCaseState().encountersResolved).toEqual({
+      registry_encounter: true,
+    });
+  });
 });
 
 describe('SaveSystem storage', () => {

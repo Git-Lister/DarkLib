@@ -34,6 +34,7 @@ zones:                         # required, non-empty
     shufflePool: boolean       # optional; if true, zone is a shuffled middle zone
     facultyPool: [facultyId]   # required when shufflePool is true; valid FACULTY_IDS
     fixedFaculty: facultyId    # required for non-shufflePool zones; valid FACULTY_IDS
+    roomId: string             # optional; if set, must be a known interior room id
     tier: integer >= 0         # optional for non-shufflePool zones
 
 clues:                         # required

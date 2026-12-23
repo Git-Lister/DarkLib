@@ -28,9 +28,24 @@ describe('RoomData', () => {
   it('doors connect entrance and stacks bidirectionally', () => {
     const roomData = new RoomData();
     const doors = roomData.getDoors();
-    expect(doors.length).toBe(2);
+    expect(doors.length).toBe(10);
     const pairs = doors.map((d) => `${d.from}->${d.to}`);
     expect(pairs).toContain('entrance->stacks');
     expect(pairs).toContain('stacks->entrance');
+  });
+
+  it('contains the four gang rooms with bidirectional doors to stacks', () => {
+    const roomData = new RoomData();
+    const ids = new Set(roomData.getRooms().map((room) => room.id));
+    for (const gangId of ['registry', 'periodicals', 'av_room', 'quiet_floor']) {
+      expect(ids.has(gangId)).toBe(true);
+    }
+    const pairs = roomData
+      .getDoors()
+      .map((door) => `${door.from}->${door.to}`);
+    for (const gangId of ['registry', 'periodicals', 'av_room', 'quiet_floor']) {
+      expect(pairs).toContain(`stacks->${gangId}`);
+      expect(pairs).toContain(`${gangId}->stacks`);
+    }
   });
 });

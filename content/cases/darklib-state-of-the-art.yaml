@@ -17,21 +17,48 @@ zones:
   - id: entrance
     name: "Entrance / Reception"
     area: entrance
+    roomId: entrance
     fixedFaculty: reception
     isTutorial: true
   - id: stacks
     name: Main Stacks
     area: stacks
+    roomId: stacks
+    fixedFaculty: bluntForce
+  - id: registry
+    name: Registry
+    area: registry
+    roomId: registry
+    shufflePool: true
+    facultyPool: [bluntForce, deadpan, auteur, forensics]
+  - id: periodicals
+    name: "Periodicals & Microfilm"
+    area: periodicals
+    roomId: periodicals
+    shufflePool: true
+    facultyPool: [bluntForce, deadpan, auteur, forensics]
+  - id: av_room
+    name: "Drama & AV"
+    area: av_room
+    roomId: av_room
+    shufflePool: true
+    facultyPool: [bluntForce, deadpan, auteur, forensics]
+  - id: quiet_floor
+    name: "Quiet Floor & Loans"
+    area: quiet_floor
+    roomId: quiet_floor
     shufflePool: true
     facultyPool: [bluntForce, deadpan, auteur, forensics]
   - id: boss
     name: "Head Librarian's Office"
     area: stacks
+    roomId: stacks
     fixedFaculty: statute
     isBoss: true
   - id: forbidden
     name: "Forbidden Collections / Special Collections"
     area: stacks
+    roomId: stacks
     fixedFaculty: paranoidSignal
     isFinale: true
 
@@ -48,6 +75,32 @@ encounters:
     zoneId: stacks
     kind: buddy
     label: "Confront the staff gathered among the stacks"
+    difficulty: 1
+    clueOutput: clue_stacks_whisper
+  - id: registry_encounter
+    zoneId: registry
+    kind: bureaucracy
+    label: "File the migration paperwork at the Registry"
+    difficulty: 1
+    clueOutput: clue_catalogue_gap
+  - id: periodicals_encounter
+    zoneId: periodicals
+    kind: sillyGore
+    label: "The microfilm reels are bleeding ink"
+    difficulty: 1
+    clueOutput: clue_demolition_manifest
+  - id: av_encounter
+    zoneId: av_room
+    kind: strangeHappening
+    label: "The AV room is playing a tape nobody recorded"
+    difficulty: 1
+    clueOutput: clue_rota_anomaly
+  - id: quiet_encounter
+    zoneId: quiet_floor
+    kind: action
+    label: "Someone is shelving books where they should not be"
+    difficulty: 1
+    clueOutput: clue_culprit_motive
   - id: boss_confrontation
     zoneId: boss
     kind: boss

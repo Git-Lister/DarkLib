@@ -71,6 +71,12 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - **Dialogue slots**: dialogue is authored as mad-lib templates with `{slot}` placeholders (`player`, `boss`, `rival`, `witness`, `culprit`, `redHerring`, `daemonName`, `episodeTitle`, etc.) filled deterministically from the episode instance.
 - **EncounterRegistry**: metadata-only kinds — `terminal`, `bureaucracy`, `buddy`, `strangeHappening`, `sillyGore`, `action`, `boss`.
 
+## Zones & Gangs (7.7)
+- The DarkLib interior is spread across multiple rooms/zones with bidirectional doors: Entrance (Reception / The Helpdesk), Main Stacks (Blunt Force / The Shelvers hub), Registry (Statute / The Bylaws), Periodicals & Microfilm (Forensics / The Microfilmers), Drama & AV (Auteur / The First Draft), Quiet Floor & Loans (Deadpan / The Overdues), plus the Head Librarian's Office (Statute) and Forbidden Collections / Special Collections (Paranoid Signal / The Silence) finale — both housed in the Stacks far end.
+- ShuffleEngine assigns the four shuffle faculties (`bluntForce`, `deadpan`, `auteur`, `forensics`) one per room across the four gang rooms, and assigns each shuffle NPC role (`rival`/`witness`/`culprit`/`redHerring`) to one gang room; the Head Librarian stays in the Stacks.
+- Every playable zone carries one deterministic encounter of a varied kind (`bureaucracy`, `buddy`, `strangeHappening`, `sillyGore`, `action`); boss/terminal/finale reuse DialogueFlow, PuzzleRuntime and the restricted-cabinet flow.
+- Encounter success discovers the zone's clueOutput; failures cost Composure/Fortitude and log bad takes. Resolved encounters are tracked in `caseState.encountersResolved` and persisted via the save system.
+
 ## Consierge64
 Two layers:
 1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Fortitude/Faculties readout.

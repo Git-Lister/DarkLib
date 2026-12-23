@@ -31,6 +31,7 @@ describe('GameState mystery extensions', () => {
       stage: 0,
       npcs: {},
       accusations: [],
+      encountersResolved: {},
     });
   });
 

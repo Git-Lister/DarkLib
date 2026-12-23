@@ -131,8 +131,10 @@ export function shuffleEpisode(episodeDef, { seed = 1 } = {}) {
     ...finaleZones,
   ];
   const shuffleTierById = new Map();
+  const shuffleRoleById = new Map();
   orderedShuffleZones.forEach((zone, index) => {
     shuffleTierById.set(zone.id, index + 1);
+    shuffleRoleById.set(zone.id, SHUFFLABLE_ROLES[index] || null);
   });
 
   const encountersByZone = new Map();
@@ -144,12 +146,20 @@ export function shuffleEpisode(episodeDef, { seed = 1 } = {}) {
     encountersByZone.get(encounter.zoneId).push({ ...encounter });
   }
 
+  // Assign distinct faculties across shufflePool zones (each from its own
+  // pool) so a shared facultyPool spreads one faculty per room.
+  const assignedFaculties = new Set();
   const zones = orderedZones.map((zone) => {
     const isShufflePool = zone.shufflePool === true;
     let faculty;
     if (isShufflePool) {
-      const shuffledPool = shuffleCopy(zone.facultyPool, rand);
+      let available = zone.facultyPool.filter(
+        (facultyId) => !assignedFaculties.has(facultyId)
+      );
+      if (available.length === 0) available = zone.facultyPool;
+      const shuffledPool = shuffleCopy(available, rand);
       faculty = shuffledPool[0];
+      assignedFaculties.add(faculty);
     } else {
       faculty = zone.fixedFaculty;
     }
@@ -164,8 +174,10 @@ export function shuffleEpisode(episodeDef, { seed = 1 } = {}) {
       id: zone.id,
       name: zone.name,
       area: zone.area,
+      roomId: zone.roomId || null,
       faculty,
       tier,
+      role: isShufflePool ? shuffleRoleById.get(zone.id) || null : null,
       encounters: encountersByZone.get(zone.id) || [],
       isTutorial: zone.isTutorial === true,
       isBoss: zone.isBoss === true,

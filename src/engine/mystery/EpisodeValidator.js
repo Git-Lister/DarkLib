@@ -5,6 +5,7 @@
 import { FACULTY_IDS } from './Faculties.js';
 import { CAST_IDS, SHUFFLABLE_CAST_IDS } from './Cast.js';
 import { ROLE_IDS, SHUFFLABLE_ROLES } from './Roles.js';
+import { ROOM_IDS } from '../interior/RoomData.js';
 import {
   ENCOUNTER_KINDS,
   isValidEncounterKind,
@@ -210,6 +211,16 @@ export function validateEpisode(def) {
         }
         if (!isNonEmptyString(zone.area)) {
           errors.push(`zones[${index}].area must be a non-empty string`);
+        }
+        if (zone.roomId !== undefined && zone.roomId !== null) {
+          if (
+            typeof zone.roomId !== 'string' ||
+            !ROOM_IDS.includes(zone.roomId)
+          ) {
+            errors.push(
+              `zones[${index}].roomId must be a known room id: ${ROOM_IDS.join(', ')}`
+            );
+          }
         }
 
         for (const flag of ['isTutorial', 'isBoss', 'isFinale', 'shufflePool']) {
