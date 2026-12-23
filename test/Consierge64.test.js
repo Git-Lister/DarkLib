@@ -293,6 +293,35 @@ describe('Consierge64', () => {
     });
   });
 
+  it('status tab shows DAEMON BIAS, CALIBRATIONS and BAD TAKES lines', () => {
+    const { gameState } = setup();
+    consierge.mount();
+    consierge.open();
+    key('6');
+    const content = document.querySelector('.c64-content').textContent;
+    expect(content).toContain('DAEMON BIAS');
+    expect(content).toContain('CALIBRATIONS: 0');
+    expect(content).toContain('BAD TAKES: 0');
+
+    gameState.grantCalibrations(1);
+    expect(document.querySelector('.c64-content').textContent).toContain('CALIBRATIONS: 1');
+
+    gameState.logBadTake({ reason: 'BAD_TAKE' });
+    expect(document.querySelector('.c64-content').textContent).toContain('BAD TAKES: 1');
+  });
+
+  it('status tab shows DAEMON BIAS with the dominant faculty name', () => {
+    const { gameState } = setup();
+    gameState.adjustFaculty('auteur', 2);
+    consierge.mount();
+    consierge.open();
+    key('6');
+    const content = document.querySelector('.c64-content').textContent;
+    expect(content).toContain('DAEMON BIAS');
+    expect(content).toContain('AUTEUR');
+    expect(content).not.toContain('BALANCED');
+  });
+
   it('unmount removes HUD, overlay and listeners', () => {
     setup();
     consierge.mount();

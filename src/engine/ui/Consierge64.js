@@ -5,6 +5,7 @@
  * dependencies.
  */
 import { FACULTY_IDS, FACULTIES } from '../mystery/Faculties.js';
+import { getDaemonBias, biasLine } from '../mystery/DaemonBias.js';
 
 const TABS = [
   { id: 'archive', label: 'ARCHIVE' },
@@ -25,6 +26,9 @@ const STATE_EVENTS = [
   'livesChanged',
   'inventoryChanged',
   'caseStageChanged',
+  'calibrationGranted',
+  'calibrationSpent',
+  'badTakeLogged',
 ];
 
 const MOVEMENT_KEYS = new Set([
@@ -695,6 +699,9 @@ export class Consierge64 {
     const composurePips = '♥'.repeat(filled) + '♡'.repeat(maxPips - filled);
     const terminal = this.gameState.getTerminalState();
     const faculties = this.gameState.getFaculties();
+    const daemonBias = getDaemonBias(this.gameState);
+    const calibrations = this.gameState.getCalibrations();
+    const badTakes = this.gameState.getBadTakes();
 
     const facultyRows = FACULTY_IDS.map((id) => {
       const value = Math.max(0, Math.min(3, faculties[id] ?? 0));
@@ -723,6 +730,14 @@ export class Consierge64 {
       <div class="c64-status-block">
         <div class="c64-section-title">FACULTIES</div>
         ${facultyRows}
+      </div>
+      <div class="c64-status-block">
+        <div class="c64-section-title">DAEMON BIAS</div>
+        <div class="c64-bias-line">${escapeHtml(biasLine(daemonBias))}</div>
+      </div>
+      <div class="c64-status-block">
+        <div>CALIBRATIONS: ${calibrations}</div>
+        <div>BAD TAKES: ${badTakes.length}</div>
       </div>
     `;
   }

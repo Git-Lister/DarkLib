@@ -41,6 +41,13 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - Retry restores Composure and preserves clues, items, solved puzzles and case progress.
 - Any accusation is allowed. A deterministic validator decides correct/wrong ending. Every case has a correct ending; wrong endings are valid play.
 
+### Implementation rules (7.2)
+- Method Drift threshold: 3 uses of a Faculty raises it by +1 (max 3) and resets drift to 0.
+- A threshold use at Faculty 3 triggers a caricature overreach Bad Take (`CARICATURE_OVERREACH`) and does not exceed 3.
+- Editorial Calibrations are granted as positive integers; spending one raises a chosen Faculty below 3 by +1 and fails at 0 Calibrations, unknown Faculty, or Faculty 3.
+- Bad Takes are logged deterministically as `{ facultyId, reason, context, detail }`.
+- Deterministic dialectic resolution succeeds when the take's Faculty value is at least the difficulty; failure logs `BAD_TAKE`, and an optional penalty decrements Composure.
+
 ## Consierge64
 Two layers:
 1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Faculties readout.

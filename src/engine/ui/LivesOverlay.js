@@ -62,6 +62,8 @@ export default class LivesOverlay {
   }
 
   _formatLives(lives) {
-    return `LIVES: ${'♥'.repeat(Math.max(0, lives))}`;
+    const filled = Math.max(0, Math.min(3, lives));
+    const pips = '♥'.repeat(filled) + '♡'.repeat(3 - filled);
+    return `COMPOSURE: ${pips}`;
   }
 }

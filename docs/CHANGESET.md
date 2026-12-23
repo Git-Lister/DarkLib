@@ -2063,3 +2063,89 @@ Result: PASS — zero lint errors.
    Duration  1.30s (transform 407ms, setup 0ms, collect 1.20s, tests 419ms, environment 9.08s, prepare 1.92s)
 ```
 Result: PASS — all 145 tests pass across 16 test files (120 existing tests + 25 new Consierge64 tests). No existing test files required adjustment for body DOM pollution.
+
+# CHANGESET — Tranche 7.2
+
+## Summary
+Implemented deterministic Faculty progression systems: GameState calibrations, faculty drift counters and Bad Take log; MethodDrift progression with threshold raises and caricature overreach; deterministic Dialectic take generation/resolution with Continuity Flub logging; Daemon bias computation and optional terminal bias echo; LivesOverlay Composure reframing; and Consierge64 STATUS bias/calibration/bad-take lines. No LLM, network, authored case content, or assets.
+
+## Files Created
+- `docs/tranches/Tranche-7.2.md`
+- `src/engine/mystery/MethodDrift.js`
+- `src/engine/mystery/Dialectic.js`
+- `src/engine/mystery/DaemonBias.js`
+- `test/MethodDrift.test.js`
+- `test/Dialectic.test.js`
+- `test/DaemonBias.test.js`
+- `test/GameStateProgression.test.js`
+- `test/LivesOverlay.test.js`
+
+## Files Modified
+- `docs/MYSTERY-BIBLE.md`
+- `src/engine/state/GameState.js`
+- `src/engine/mystery/TerminalDaemon.js`
+- `src/engine/ui/LivesOverlay.js`
+- `src/engine/ui/Consierge64.js`
+- `test/Consierge64.test.js`
+- `test/MysteryProviders.test.js`
+- `docs/CHANGESET.md`
+
+## Assumptions
+- `LivesOverlay` renders three Composure pips with `♥` for filled and `♡` for empty, matching the existing three-life maximum.
+- `Consierge64` additionally subscribes to `calibrationGranted`, `calibrationSpent`, and `badTakeLogged` so the STATUS tab updates live while open; existing STATUS tests continue to pass.
+- `DeterministicTerminalDaemon` includes `biasTone` only when `request.bias` is supplied, preserving the default response shape exactly.
+- `setFacultyDrift` floors finite numeric values and clamps them to a minimum of 0; unknown faculties are a no-op returning 0.
+- The `CONSIRGE64` visible UI spelling established in 7.1 remains unchanged.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Faculties.test.js (4 tests) 7ms
+ ✓ test/Movement.test.js (10 tests) 10ms
+ ✓ test/CaseValidator.test.js (12 tests) 9ms
+ ✓ test/RoomData.test.js (4 tests) 4ms
+ ✓ test/MapData.test.js (7 tests) 8ms
+ ✓ test/RemoteReporter.test.js (7 tests) 12ms
+ ✓ test/MysteryProviders.test.js (4 tests) 6ms
+ ✓ test/GameStateProgression.test.js (5 tests) 12ms
+ ✓ test/GameStateMystery.test.js (6 tests) 13ms
+ ✓ test/GlbContract.test.js (29 tests) 37ms
+ ✓ test/GameState.test.js (6 tests) 10ms
+ ✓ test/CameraRig.test.js (3 tests) 5ms
+ ✓ test/MethodDrift.test.js (5 tests) 8ms
+ ✓ test/DaemonBias.test.js (3 tests) 5ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 44ms
+ ✓ test/Dialectic.test.js (6 tests) 8ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 26ms
+ ✓ test/Outline.test.js (6 tests) 14ms
+ ✓ test/Consierge64.test.js (27 tests) 347ms
+ ✓ test/EventBus.test.js (3 tests) 3ms
+ ✓ test/LivesOverlay.test.js (2 tests) 19ms
+
+ Test Files  21 passed (21)
+      Tests  169 passed (169)
+   Start at  10:28:00
+   Duration  2.05s (transform 625ms, setup 0ms, collect 1.98s, tests 608ms, environment 18.13s, prepare 2.43s)
+```
+Result: PASS — all 169 tests pass across 21 test files (145 existing tests + 24 new tests: 5 MethodDrift, 6 Dialectic, 3 DaemonBias, 5 GameStateProgression, 2 LivesOverlay, 2 new Consierge64 STATUS tests, and 1 new terminal bias echo test).

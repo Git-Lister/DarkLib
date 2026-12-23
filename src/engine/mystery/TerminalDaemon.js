@@ -17,11 +17,21 @@ export class DeterministicTerminalDaemon extends TerminalDaemon {
       fallbackText ||
       'CONSIERGE64 // ARCHIVE-ONLY MODE. Daemon uplink unavailable; consult the Archive and case board.';
 
-    return {
+    const response = {
       message,
       usedClueIds: [],
       mode: 'DETERMINISTIC',
     };
+
+    if (request && request.bias) {
+      const toneFaculty = request.bias.toneFaculty || null;
+      response.biasTone = toneFaculty;
+      if (request.includeBiasTone === true && toneFaculty) {
+        response.message = `[${String(toneFaculty).toUpperCase()}] ${message}`;
+      }
+    }
+
+    return response;
   }
 }
 

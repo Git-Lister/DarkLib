@@ -43,6 +43,9 @@ export default class GameState {
       npcs: {},
       accusations: [],
     };
+    this.calibrations = 0;
+    this.facultyDrift = Object.fromEntries(FACULTY_IDS.map((id) => [id, 0]));
+    this.badTakes = [];
   }
 
   /**
@@ -351,5 +354,108 @@ export default class GameState {
       });
     }
     return this.getCaseState();
+  }
+
+  /**
+   * Returns the current Editorial Calibrations count.
+   * @returns {number}
+   */
+  getCalibrations() {
+    return this.calibrations;
+  }
+
+  /**
+   * Grants a positive integer number of Editorial Calibrations.
+   * @param {number} amount
+   * @returns {boolean}
+   */
+  grantCalibrations(amount) {
+    if (!Number.isInteger(amount) || amount < 1) {
+      return false;
+    }
+    this.calibrations += amount;
+    if (this.eventBus) {
+      this.eventBus.emit('calibrationGranted', {
+        amount,
+        total: this.calibrations,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Spends one calibration to raise a faculty below 3.
+   * @param {string} facultyId
+   * @returns {boolean}
+   */
+  spendCalibration(facultyId) {
+    if (
+      this.calibrations <= 0 ||
+      !FACULTY_IDS.includes(facultyId) ||
+      this.getFaculty(facultyId) >= 3
+    ) {
+      return false;
+    }
+    this.calibrations -= 1;
+    this.adjustFaculty(facultyId, 1);
+    if (this.eventBus) {
+      this.eventBus.emit('calibrationSpent', {
+        facultyId,
+        remaining: this.calibrations,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Returns the accumulated Method Drift points for a faculty.
+   * @param {string} facultyId
+   * @returns {number}
+   */
+  getFacultyDrift(facultyId) {
+    return this.facultyDrift[facultyId] ?? 0;
+  }
+
+  /**
+   * Sets Method Drift points for a known faculty, clamped to a non-negative
+   * integer.
+   * @param {string} facultyId
+   * @param {number} points
+   * @returns {number}
+   */
+  setFacultyDrift(facultyId, points) {
+    if (!FACULTY_IDS.includes(facultyId)) {
+      return 0;
+    }
+    const normalized = Number.isFinite(points) ? Math.max(0, Math.floor(points)) : 0;
+    this.facultyDrift[facultyId] = normalized;
+    return normalized;
+  }
+
+  /**
+   * Logs a Bad Take and emits badTakeLogged.
+   * @param {Object} entry
+   * @returns {Object}
+   */
+  logBadTake(entry = {}) {
+    const normalized = {
+      facultyId: entry?.facultyId ?? null,
+      reason: entry?.reason || 'BAD_TAKE',
+      context: entry?.context || null,
+      detail: entry?.detail || null,
+    };
+    this.badTakes.push(normalized);
+    if (this.eventBus) {
+      this.eventBus.emit('badTakeLogged', { entry: normalized });
+    }
+    return normalized;
+  }
+
+  /**
+   * Returns a shallow copy of the Bad Take log.
+   * @returns {Object[]}
+   */
+  getBadTakes() {
+    return [...this.badTakes];
   }
 }

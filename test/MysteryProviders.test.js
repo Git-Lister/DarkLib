@@ -41,4 +41,21 @@ describe('dialogue and terminal contracts', () => {
     expect(typeof response.message).toBe('string');
     expect(response.message.length).toBeGreaterThan(0);
   });
+
+  it('DeterministicTerminalDaemon echoes biasTone only when bias is provided', async () => {
+    const daemon = new DeterministicTerminalDaemon();
+    const base = await daemon.query({});
+    expect(base.biasTone).toBeUndefined();
+
+    const biased = await daemon.query({ bias: { toneFaculty: 'auteur' } });
+    expect(biased.biasTone).toBe('auteur');
+    expect(biased.message).toBe(base.message);
+
+    const prefixed = await daemon.query({
+      bias: { toneFaculty: 'auteur' },
+      includeBiasTone: true,
+    });
+    expect(prefixed.biasTone).toBe('auteur');
+    expect(prefixed.message).toBe(`[AUTEUR] ${base.message}`);
+  });
 });
