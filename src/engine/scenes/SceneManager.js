@@ -209,16 +209,72 @@ export default class SceneManager {
 
   /**
    * Switch the active scene to the library interior.
+   * @param {{ roomId?: string|null, player?: {x:number,z:number}|null }} [options]
    * @returns {Promise<void>}
    */
-  async loadInterior() {
+  async loadInterior(options = {}) {
     if (!this.renderer) {
       throw new Error('SceneManager.loadInterior: renderer not initialised');
     }
     this.interiorScene = new InteriorScene(this.eventBus, this.gameState);
     await this.interiorScene.init(this.renderer);
+
+    const roomId = options.roomId || 'entrance';
+    if (roomId !== 'entrance' && typeof this.interiorScene.loadRoom === 'function') {
+      this.interiorScene.loadRoom(roomId);
+    }
+
+    if (
+      options.player &&
+      this.interiorScene.playerController &&
+      typeof this.interiorScene.playerController.setPosition === 'function'
+    ) {
+      this.interiorScene.playerController.setPosition(
+        options.player.x,
+        0,
+        options.player.z,
+        0
+      );
+    }
+
     this.currentView = 'interior';
     this.setScene(this.interiorScene.scene, this.interiorScene.camera);
+  }
+
+  /**
+   * Returns a plain scene-meta object describing the current scene and player
+   * position, for use by the save system.
+   * @returns {{ scene: 'map'|'interior', roomId: string|null, currentNodeId: string|null, player: {x:number, z:number} }}
+   */
+  getSceneMeta() {
+    const isInterior = this._isInteriorActive();
+    let player = { x: 0, z: 10.5 };
+    let roomId = null;
+
+    const controller =
+      (isInterior
+        ? this.interiorScene && this.interiorScene.playerController
+        : this.mapScene && this.mapScene.playerController) || null;
+    if (controller && typeof controller.getPosition === 'function') {
+      const position = controller.getPosition();
+      if (position) {
+        player = { x: position.x, z: position.z };
+      }
+    }
+
+    if (isInterior && this.interiorScene) {
+      roomId = this.interiorScene.currentRoomId || null;
+    }
+
+    return {
+      scene: isInterior ? 'interior' : 'map',
+      roomId,
+      currentNodeId:
+        this.gameState && typeof this.gameState.getCurrentNodeId === 'function'
+          ? this.gameState.getCurrentNodeId()
+          : null,
+      player,
+    };
   }
 
   _isInteriorActive() {

@@ -17,6 +17,11 @@ Daemons are literal: computer daemons and possessed caricatures. Consierge64 is 
 
 No source-cast names are used. Role stand-ins only.
 
+## Meta / Opening & HUD
+- The meta intro (Marenghi / Twilight Zone pastiche about the All Saints demolition beyond Mancunian Way) precedes any episode and is shown only once before the Main Menu.
+- Character Creation happens after New Game, inside the BootFlow CREATION state — never at module load.
+- The Consierge64 HUD/assistant is locked until the player enters DarkLib and receives their Library Card (first-time tutorial acknowledgment, or a loaded save that already has it). Before that there is no CONSIERGE64 button and the `~` hotkey does nothing. This reinforces the daemon duality: Consierge64 is something you meet inside DarkLib, not before.
+
 ## Role stand-ins
 - **Player** — New Starter, probationary Compliance Officer; latent Reception.
 - **Duty Officer** — hotshot action-doctor slot; Blunt Force energy.

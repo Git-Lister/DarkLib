@@ -1,7 +1,6 @@
 import EventBus from './engine/events/EventBus.js';
 import SceneManager from './engine/scenes/SceneManager.js';
 import GameState from './engine/state/GameState.js';
-import TypewriterIntro from './engine/ui/TypewriterIntro.js';
 import PuzzleRuntime from './engine/puzzle-runtime/PuzzleRuntime.js';
 import LivesOverlay from './engine/ui/LivesOverlay.js';
 import GameOverOverlay from './engine/ui/GameOverOverlay.js';
@@ -10,27 +9,36 @@ import DialoguePanel from './engine/ui/DialoguePanel.js';
 import TutorialPanel from './engine/ui/TutorialPanel.js';
 import CharacterCreationPanel from './engine/ui/CharacterCreationPanel.js';
 import EndingOverlay from './engine/ui/EndingOverlay.js';
+import IntroSequence from './engine/ui/IntroSequence.js';
+import MainMenu from './engine/ui/MainMenu.js';
 import EpisodeRuntime from './engine/episode/EpisodeRuntime.js';
+import { BootFlow, STATES } from './engine/boot/BootFlow.js';
 import { resolveDialogueTake } from './engine/episode/DialogueFlow.js';
-import { handleTutorialInteraction } from './engine/episode/TutorialFlow.js';
+import {
+  handleTutorialInteraction,
+  isTutorialComplete,
+} from './engine/episode/TutorialFlow.js';
 import { handleFinaleCabinetInteraction } from './engine/episode/FinaleFlow.js';
 import {
   DEFAULT_ALLOCATION,
   buildCharacter,
 } from './engine/creation/CharacterCreation.js';
+import {
+  serializeGame,
+  listSaves,
+  getLatestSave,
+  loadSlot,
+  deleteSlot,
+  saveAuto,
+} from './engine/save/SaveSystem.js';
 import { MethodDrift } from './engine/mystery/MethodDrift.js';
 import { generateTakes } from './engine/mystery/Dialectic.js';
 import { ROLES } from './engine/mystery/Roles.js';
 import RemoteReporter from './reports/RemoteReporter.js';
-import { intro } from './campaigns/darkplace/narrative/intro.js';
 
 const eventBus = new EventBus();
-const gameState = new GameState(eventBus);
 
-const consierge = new Consierge64(eventBus, gameState);
-consierge.mount();
-
-// Forward game events to the local reporting endpoint.
+// Forward game events to the local reporting endpoint (once per session).
 const reporter = new RemoteReporter();
 reporter.init();
 reporter.start(eventBus);
@@ -48,75 +56,234 @@ function buildClueTitles(runtime) {
 
 async function main() {
   const bootText = document.querySelector('p');
-  if (bootText) {
-    bootText.textContent = 'Scaffold ready.';
-  }
+
+  const gameState = new GameState(eventBus);
+  const consierge = new Consierge64(eventBus, gameState);
 
   const episodeRuntime = new EpisodeRuntime(eventBus, gameState);
-  episodeRuntime.init();
-  consierge.setRuntime(episodeRuntime);
-
   const methodDrift = new MethodDrift(eventBus, gameState);
   const dialoguePanel = new DialoguePanel(eventBus);
   const tutorialPanel = new TutorialPanel();
   const characterCreationPanel = new CharacterCreationPanel();
-  const clueTitles = buildClueTitles(episodeRuntime);
+  const sceneManager = new SceneManager(eventBus, gameState);
+  const puzzleRuntime = new PuzzleRuntime(eventBus, gameState);
+  const livesOverlay = new LivesOverlay(eventBus);
+  const introSequence = new IntroSequence();
+  const mainMenu = new MainMenu(eventBus);
+  const bootFlow = new BootFlow({
+    urlSearch:
+      typeof window !== 'undefined' && window.location
+        ? window.location.search
+        : '',
+    eventBus,
+  });
 
-  // Stacks progress: the first stacks clue advances the case from stage 1 to 2.
+  let clueTitles = {};
+  let pendingLoad = null;
+  let pendingScene = null;
+  let booted = false;
+  let playStarted = false;
+  let puzzleRuntimeReady = false;
+  let autosaveTimer = null;
+
+  // --- HUD gating ---------------------------------------------------------
+  // Consierge64 only exists once the player has entered DarkLib and received
+  // their Library Card (reinforcing the daemon duality). mount() is idempotent.
+  function refreshHudGating() {
+    if (isTutorialComplete(gameState)) {
+      consierge.mount();
+    } else {
+      consierge.unmount();
+    }
+  }
+
+  // --- Save / auto-save ---------------------------------------------------
+  function buildSceneMeta() {
+    return sceneManager.getSceneMeta();
+  }
+
+  function makeSnapshot() {
+    return serializeGame({
+      gameState,
+      episodeRuntime,
+      sceneMeta: buildSceneMeta(),
+    });
+  }
+
+  function autosave() {
+    saveAuto(makeSnapshot());
+  }
+
+  function scheduleAutosave() {
+    if (!playStarted) return;
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = null;
+      autosave();
+    }, 300);
+  }
+
+  // --- Episode boot -------------------------------------------------------
+  async function episodeBoot() {
+    if (booted) return;
+    booted = true;
+
+    if (pendingLoad) {
+      const snapshot = pendingLoad;
+      episodeRuntime.restoreFromSnapshot({ seed: snapshot.seed });
+      gameState.restoreSnapshot(snapshot.gameState);
+      if (
+        snapshot.tutorial &&
+        snapshot.tutorial.libraryCard &&
+        !gameState.hasItem('library_card')
+      ) {
+        gameState.addToInventory('library_card');
+      }
+      clueTitles = buildClueTitles(episodeRuntime);
+      pendingScene = snapshot.sceneMeta || null;
+    } else {
+      const seed = bootFlow.flags.seed;
+      episodeRuntime.init(seed === null ? {} : { seed });
+      if (!gameState.getCharacter()) {
+        gameState.applyCharacter(buildCharacter({ custom: DEFAULT_ALLOCATION }));
+      }
+      clueTitles = buildClueTitles(episodeRuntime);
+      pendingScene = null;
+    }
+
+    if (!sceneManager.renderer) {
+      sceneManager.init('game-canvas');
+      sceneManager.startRenderLoop();
+    }
+
+    if (!puzzleRuntimeReady) {
+      await puzzleRuntime.init();
+      puzzleRuntimeReady = true;
+    }
+  }
+
+  // --- Play ---------------------------------------------------------------
+  function play() {
+    if (playStarted) return;
+    playStarted = true;
+
+    if (bootText) {
+      bootText.remove();
+    }
+
+    refreshHudGating();
+
+    livesOverlay.render();
+    livesOverlay.sync(gameState);
+
+    const fadeOverlay = sceneManager.fadeOverlay;
+    const scene = pendingScene;
+    pendingScene = null;
+
+    if (scene && scene.scene === 'interior') {
+      fadeOverlay
+        .fadeOut(500)
+        .then(() =>
+          sceneManager
+            .loadInterior({
+              roomId: scene.roomId || null,
+              player: scene.player || null,
+            })
+            .then(() => fadeOverlay.fadeIn(500))
+        );
+    } else {
+      const playerStart =
+        scene && scene.player
+          ? { x: scene.player.x, z: scene.player.z }
+          : undefined;
+      fadeOverlay
+        .fadeOut(500)
+        .then(() =>
+          sceneManager
+            .loadMap(playerStart ? { playerStart } : {})
+            .then(() => fadeOverlay.fadeIn(500))
+        );
+    }
+
+    scheduleAutosave();
+  }
+
+  // --- Boot state routing -------------------------------------------------
+  async function runState(state) {
+    switch (state) {
+      case STATES.INTRO:
+        consierge.unmount();
+        await introSequence.start();
+        bootFlow.afterIntro();
+        break;
+      case STATES.MENU:
+        consierge.unmount();
+        mainMenu.open({
+          saves: listSaves(),
+          onNewGame: () => {
+            pendingLoad = null;
+            pendingScene = null;
+            bootFlow.onNewGame();
+          },
+          onContinue: () => {
+            pendingLoad = getLatestSave();
+            pendingScene = null;
+            bootFlow.onContinue();
+          },
+          onLoad: (slot) => {
+            const result = loadSlot(slot);
+            pendingLoad = result.ok ? result.snapshot : null;
+            pendingScene = null;
+            bootFlow.onContinue();
+          },
+          onDelete: (slot) => {
+            deleteSlot(slot);
+            mainMenu.refresh(listSaves());
+          },
+        });
+        break;
+      case STATES.CREATION:
+        characterCreationPanel.open({
+          onConfirm: (character) => {
+            gameState.applyCharacter(character);
+            bootFlow.onCreationComplete();
+          },
+        });
+        break;
+      case STATES.EPISODE_BOOT:
+        await episodeBoot();
+        bootFlow.onEpisodeBootComplete();
+        break;
+      case STATES.PLAY:
+        play();
+        break;
+      default:
+        break;
+    }
+  }
+
+  // --- Gameplay event wiring ---------------------------------------------
+  // The first stacks clue advances the case from stage 1 to 2.
   eventBus.on('clueDiscovered', () => {
     if (episodeRuntime.getStage() === 1) {
       episodeRuntime.setStage(2);
     }
+    scheduleAutosave();
   });
 
-  const sceneManager = new SceneManager(eventBus, gameState);
-  sceneManager.init('game-canvas');
-  sceneManager.startRenderLoop();
-
-  const puzzleRuntime = new PuzzleRuntime(eventBus, gameState);
-  await puzzleRuntime.init();
-
-  const livesOverlay = new LivesOverlay(eventBus);
-  livesOverlay.render();
-
-  // Show new-starter character creation once on startup unless skipped by
-  // URL (?skipCreation=1). The tutorial desk still gates on stage 0/card.
-  function shouldSkipCharacterCreation() {
-    const search =
-      typeof window !== 'undefined' && window.location
-        ? window.location.search
-        : '';
-    if (!search) return false;
-    try {
-      return (
-        new globalThis.URLSearchParams(search).get('skipCreation') === '1'
-      );
-    } catch {
-      return false;
+  // Entering the library from the map is a scene transition worth saving.
+  eventBus.on('nodeArrived', (payload) => {
+    if (payload && payload.nodeId === 'library') {
+      scheduleAutosave();
     }
-  }
-
-  if (gameState.getCharacter() === null) {
-    if (shouldSkipCharacterCreation()) {
-      const defaultCharacter = buildCharacter({ custom: DEFAULT_ALLOCATION });
-      if (defaultCharacter) {
-        gameState.applyCharacter(defaultCharacter);
-      }
-    } else {
-      characterCreationPanel.open({
-        onConfirm: (character) => {
-          gameState.applyCharacter(character);
-        },
-      });
-    }
-  }
+  });
 
   // Self-registers its `gameOver` listener on the event bus.
   new GameOverOverlay(eventBus, gameState, () => {
     puzzleRuntime.openPuzzle(puzzleRuntime.getCurrentPuzzleId());
   });
 
-  // Clicking the terminal in the entrance room opens its puzzle.
+  // Clicking a terminal opens its puzzle.
   eventBus.on('interacted', (payload) => {
     if (payload && payload.puzzleId) {
       puzzleRuntime.openPuzzle(payload.puzzleId);
@@ -171,7 +338,11 @@ async function main() {
           eventBus,
           gameState,
         });
-        if (result.success && role === 'boss' && episodeRuntime.getStage() === 2) {
+        if (
+          result.success &&
+          role === 'boss' &&
+          episodeRuntime.getStage() === 2
+        ) {
           episodeRuntime.setStage(3);
         }
         dialoguePanel.setTopics(episodeRuntime.getAvailableKnowledge(role));
@@ -187,8 +358,8 @@ async function main() {
     const greeting =
       'THE RESTRICTED CABINET OPENS ON A SPECIAL COLLECTIONS SLIP.\n\n' +
       'The Necronomicon copy pulled during migration is the fusion point. A rogue Daemon is drawing All Saints residue ' +
-      'from beyond Mancunian Way and binding it into DarkLib\'s state-of-the-art systems. It has been calling itself Consierge64 all along. ' +
-      'The Head Librarian\'s office is waiting for an answer.';
+      "from beyond Mancunian Way and binding it into DarkLib's state-of-the-art systems. It has been calling itself Consierge64 all along. " +
+      "The Head Librarian's office is waiting for an answer.";
     dialoguePanel.open({
       title: 'Forbidden Collections',
       subtitle: 'Special Collections Cabinet',
@@ -218,7 +389,15 @@ async function main() {
       handleTutorialInteraction({
         runtime: episodeRuntime,
         gameState,
-        openTutorial: (options) => tutorialPanel.openTutorial(options),
+        openTutorial: (options) => {
+          tutorialPanel.openTutorial({
+            onAcknowledge: () => {
+              options.onAcknowledge();
+              refreshHudGating();
+              autosave();
+            },
+          });
+        },
         openReminder: (options) => tutorialPanel.openReminder(options),
       });
       return;
@@ -243,30 +422,18 @@ async function main() {
     }
   });
 
-  const fadeOverlay = sceneManager.fadeOverlay;
-  const typewriter = new TypewriterIntro(eventBus);
-
-  typewriter.start(intro).then(() => {
-    const bootText = document.querySelector('p');
-    if (bootText) {
-      bootText.remove();
-    }
-    fadeOverlay.fadeOut(500).then(() => {
-      eventBus.emit('sceneChanged', 'map');
-
-      return sceneManager.loadMap().then(() => fadeOverlay.fadeIn(500));
-    });
-  });
-
-  // Exit the library interior back to the map outside the library arrival
-  // zone so walking or clicking the library re-enters without a loop.
+  // Exit the library interior back to the map (outside the arrival zone) so
+  // walking or clicking the library re-enters without a loop, then autosave.
   eventBus.on('portalEntered', (payload) => {
     if (payload && payload.target === 'exit') {
-      fadeOverlay.fadeOut(500).then(() => {
-        return sceneManager
-          .loadMap()
-          .then(() => fadeOverlay.fadeIn(500));
-      });
+      sceneManager.fadeOverlay
+        .fadeOut(500)
+        .then(() =>
+          sceneManager.loadMap().then(() => {
+            sceneManager.fadeOverlay.fadeIn(500);
+            autosave();
+          })
+        );
     }
   });
 
@@ -276,8 +443,18 @@ async function main() {
     dialoguePanel,
     tutorialPanel,
     characterCreationPanel,
+    mainMenu,
+    introSequence,
     endingOverlay,
+    sceneManager,
+    saveSystem: { listSaves, saveAuto, getLatestSave },
   };
+
+  eventBus.on('bootStateChanged', (payload) => {
+    runState(payload.state);
+  });
+
+  bootFlow.start();
 }
 
 if (document.readyState === 'loading') {

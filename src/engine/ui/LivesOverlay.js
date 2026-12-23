@@ -104,6 +104,29 @@ export default class LivesOverlay {
     this._render();
   }
 
+  /**
+   * Synchronises every displayed value from a live GameState (used after a
+   * save restore so the overlay reflects restored health without replaying
+   * events).
+   * @param {Object} gameState
+   * @returns {void}
+   */
+  sync(gameState) {
+    if (!gameState) return;
+    if (typeof gameState.getComposureMax === 'function') {
+      this.updateComposureMax(gameState.getComposureMax());
+    }
+    if (typeof gameState.getLives === 'function') {
+      this.update(gameState.getLives());
+    }
+    if (typeof gameState.getFortitudeMax === 'function') {
+      this.fortitudeMax = Math.max(1, gameState.getFortitudeMax());
+    }
+    if (typeof gameState.getFortitude === 'function') {
+      this.updateFortitude(gameState.getFortitude());
+    }
+  }
+
   _onLivesChanged(payload) {
     if (payload && typeof payload.lives === 'number') {
       this.update(payload.lives);

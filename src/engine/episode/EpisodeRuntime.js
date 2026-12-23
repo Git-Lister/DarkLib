@@ -363,6 +363,32 @@ export class EpisodeRuntime {
     return zones.find((zone) => zone.id === role) || null;
   }
 
+  /**
+   * Returns the runtime state that must persist alongside the GameState for a
+   * deterministic restore: the shuffle seed and the current stage.
+   * @returns {{ seed: number|null, caseId: string|null, episodeStage: number }}
+   */
+  getStateSnapshot() {
+    return {
+      seed: this.seed,
+      caseId: this.gameState.getCaseState().caseId,
+      episodeStage: this.gameState.getCaseState().stage,
+    };
+  }
+
+  /**
+   * Re-initialises the runtime from a saved seed so the shuffle (def,
+   * instance, cast and zones) is reproduced deterministically. Stage, clues
+   * and NPC disclosures are restored separately through the GameState
+   * snapshot; this method only rebuilds the episode structure.
+   * @param {{ seed?: number|null }} [snapshot]
+   * @returns {any} the resolved EpisodeInstance
+   */
+  restoreFromSnapshot(snapshot = {}) {
+    const seed = snapshot && Number.isInteger(snapshot.seed) ? snapshot.seed : null;
+    return this.init(seed === null ? {} : { seed });
+  }
+
   dispose() {
     this.lastAccusation = null;
   }

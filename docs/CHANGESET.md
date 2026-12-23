@@ -2760,3 +2760,133 @@ Result: PASS — zero lint errors.
 
 ```
 Result: PASS — all 300 tests pass across 40 test files (277 baseline tests + 23 new tests).
+
+# CHANGESET — Tranche 7.6
+
+## Summary
+Established the meta layer above episodes. Added a pure `BootFlow` state machine (INTRO → MENU → CREATION → EPISODE_BOOT → PLAY) with URL skip flags (`skipIntro=1`, `skipCreation=1`, `skipMenu=1`, `seed=<int>`) and single-fire transitions, a Marenghi/Twilight Zone `IntroSequence` full-screen typewriter card, an institutional `MainMenu` (NEW GAME, CONTINUE, SAVE SLOTS/LOAD GAME, CREDITS, version footer), and a `SaveSystem` (pure serialize/deserialize + localStorage wrapper with auto/manual slots). Character creation now mounts only inside the CREATION state (fixing the instant load/reload flicker), and the Consierge64 HUD is gated until the player enters DarkLib and receives their Library Card (reinforcing the daemon duality). `main.js` now drives everything through `BootFlow`; the old `TypewriterIntro` boot text is no longer used for the opening (the class and its tests remain).
+
+## Files Created
+- `docs/tranches/Tranche-7.6.md`
+- `src/engine/boot/BootFlow.js`
+- `src/engine/save/SaveSystem.js`
+- `src/engine/ui/IntroSequence.js`
+- `src/engine/ui/MainMenu.js`
+- `test/BootFlow.test.js`
+- `test/SaveSystem.test.js`
+- `test/MainMenu.test.js`
+- `test/IntroSequence.test.js`
+- `test/HudGating.test.js`
+- `test/CharacterCreationIntegration.test.js`
+
+## Files Modified
+- `docs/BACKLOG.md`
+- `docs/CHANGESET.md`
+- `docs/MYSTERY-BIBLE.md`
+- `src/main.js`
+- `src/engine/state/GameState.js`
+- `src/engine/episode/EpisodeRuntime.js`
+- `src/engine/scenes/SceneManager.js`
+- `src/engine/ui/LivesOverlay.js`
+
+## Flicker fix
+`main.js` previously constructed and mounted several things at module scope (including `consierge.mount()` and the `CharacterCreationPanel` opened immediately at startup) before the typewriter/boot text resolved, causing an instant load/reload flicker. The boot sequence is now driven entirely by `BootFlow`, and the `CharacterCreationPanel` is opened exactly once inside the `CREATION` state. `Consierge64` is no longer mounted at startup; it mounts only when `isTutorialComplete(gameState)` is true (after tutorial acknowledgment, or when a loaded save already has the Library Card). `BootFlow` guards (transition-from-state checks plus idempotent `setState`) and `main.js` single-shot `booted`/`playStarted` flags prevent duplicate mounts and re-entrant episode boot.
+
+## HUD gating / retcon
+`Consierge64.mount()`/`unmount()` are already idempotent, so `refreshHudGating()` can call them safely and repeatedly without duplicating the HUD button or listeners. While locked there is no `.c64-hud-btn` in the DOM and the `~`/backtick hotkey does nothing (no keydown listener is attached). The HUD is hidden during intro/menu/creation and on the campus map before entering DarkLib; it appears only after the Library Card is issued.
+
+## Save system
+- `GameState.toSnapshot()` / `GameState.restoreSnapshot()` serialize/restore the full transient state (composure/fortitude, faculties, drift, calibrations, bad takes, inventory, solved puzzles, clues, hypotheses, terminal, caseState with NPC disclosures/accusations, `flags`, and the character snapshot). `restoreSnapshot` writes fields directly to avoid re-triggering gameOver/fainted and emits a single `snapshotRestored` event. A `flags` field was added to `GameState`.
+- `EpisodeRuntime.getStateSnapshot()` / `restoreFromSnapshot()` re-init the seeded shuffle; stage, clues and NPC disclosures are restored through the GameState snapshot (documented re-init approach from the spec).
+- `SaveSystem` uses the `darklib:save:v1:` key prefix with 3 manual slots + an `auto` slot; `serializeGame`/`deserializeGame`, `listSaves`, `saveSlot`/`loadSlot`/`deleteSlot`, `saveAuto`/`loadAuto`, and `getLatestSave` all degrade gracefully (return `{ ok:false, error }`) on storage unavailability or corrupt JSON.
+- Auto-save fires on tutorial completion (immediate), clue discovery (300ms debounce), library entry/exit scene transitions, and initial play load.
+- `SceneManager.loadInterior()` accepts `{ roomId, player }` for restore, and `SceneManager.getSceneMeta()` reports the current scene/room/node/player position for snapshots. `LivesOverlay.sync()` reflects restored health.
+
+## Assumptions
+- `skipCreation` now means "skip the creation panel when starting a new game" (reaching EPISODE_BOOT directly), consistent with the new boot flow; `?skipCreation=1` no longer implies an instant startup bypass.
+- New Game never auto-grants tutorial rewards; the tutorial fires only when the player enters DarkLib and clicks the desk. The default allocation is applied in EPISODE_BOOT when no character exists (covers `?skipCreation=1` and skipMenu).
+- `CONTINUE` and slot `LOAD` both restore through `episodeBoot()`; `CONTINUE` loads `getLatestSave()` (newest auto or manual).
+- The `IntroSequence` is the sole opening intro; `TypewriterIntro` is retained (and its tests remain green) but is no longer invoked by `main.js`.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- No existing tests were modified. All 300 baseline tests remain green; 41 new tests were added (9 BootFlow, 11 SaveSystem, 6 MainMenu, 6 IntroSequence, 5 HudGating, 4 CharacterCreationIntegration) for 341 total.
+- No LLM/network calls, no new assets, no `npm run generate-assets`, no `npm run dev`, no visual polish beyond menu/overlay layering, no encounter/zone spread (7.7), no leveling/perks/Tarot (7.8), and no accusation rework (7.9).
+- `docs/MYSTERY-BIBLE.md` gained a "Meta / Opening & HUD" note; `docs/BACKLOG.md` re-numbered zone spread/accusation backlog items and marked Consierge64 name gating and the boot flicker as done.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 18ms
+ ✓ test/CaseValidator.test.js (12 tests) 18ms
+ ✓ test/MainMenu.test.js (6 tests) 116ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 40ms
+ ✓ test/GameStateProgression.test.js (5 tests) 11ms
+ ✓ test/MethodDrift.test.js (5 tests) 11ms
+ ✓ test/GlbContract.test.js (29 tests) 38ms
+ ✓ test/GameStateMystery.test.js (6 tests) 11ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 31ms
+ ✓ test/InteractAffordance.test.js (9 tests) 12ms
+ ✓ test/DialogueFlow.test.js (6 tests) 48ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 67ms
+ ✓ test/Dialectic.test.js (6 tests) 21ms
+ ✓ test/SaveSystem.test.js (11 tests) 69ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 44ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 168ms
+ ✓ test/CharacterCreation.test.js (12 tests) 222ms
+ ✓ test/TutorialFlow.test.js (8 tests) 186ms
+ ✓ test/Consierge64.test.js (31 tests) 582ms
+ ✓ test/RemoteReporter.test.js (7 tests) 10ms
+ ✓ test/SceneManagerFaint.test.js (3 tests) 20ms
+ ✓ test/BootFlow.test.js (9 tests) 19ms
+ ✓ test/CharacterCreationIntegration.test.js (4 tests) 116ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 224ms
+ ✓ test/GameState.test.js (7 tests) 13ms
+ ✓ test/CameraRig.test.js (3 tests) 13ms
+ ✓ test/EndingOverlay.test.js (3 tests) 113ms
+ ✓ test/DialoguePanel.test.js (5 tests) 147ms
+ ✓ test/Outline.test.js (6 tests) 14ms
+ ✓ test/MapReentry.test.js (3 tests) 18ms
+ ✓ test/LivesOverlay.test.js (4 tests) 82ms
+ ✓ test/DialogueSlots.test.js (5 tests) 9ms
+ ✓ test/HudGating.test.js (5 tests) 139ms
+ ✓ test/MysteryProviders.test.js (4 tests) 9ms
+ ✓ test/FinaleFlow.test.js (2 tests) 60ms
+ ✓ test/MapData.test.js (7 tests) 10ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 54ms
+ ✓ test/DaemonBias.test.js (3 tests) 8ms
+ ✓ test/Faculties.test.js (4 tests) 8ms
+ ✓ test/Cast.test.js (4 tests) 6ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 12ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/Roles.test.js (4 tests) 6ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 5ms
+ ✓ test/EventBus.test.js (3 tests) 6ms
+ ✓ test/IntroSequence.test.js (6 tests) 1046ms
+   ✓ IntroSequence > completes naturally with a fast interval 954ms
+
+ Test Files  46 passed (46)
+      Tests  341 passed (341)
+   Start at  13:41:06
+   Duration  3.90s (transform 1.39s, setup 0ms, collect 5.04s, tests 3.88s, environment 29.77s, prepare 6.17s)
+
+```
+Result: PASS — all 341 tests pass across 46 test files (300 baseline tests + 41 new tests).

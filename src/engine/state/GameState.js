@@ -51,6 +51,7 @@ export default class GameState {
       )
     );
     this.character = null;
+    this.flags = {};
     this.solvedPuzzles = new Set();
     this.inventory = [];
     this.currentNodeId = null;
@@ -676,5 +677,194 @@ export default class GameState {
    */
   getBadTakes() {
     return [...this.badTakes];
+  }
+
+  /**
+   * Serializes the full transient session state to a plain object suitable
+   * for JSON persistence. All collections and maps are copied so the snapshot
+   * can be mutated independently of the live state.
+   * @returns {Object}
+   */
+  toSnapshot() {
+    return {
+      lives: this.lives,
+      composureMax: this.composureMax,
+      maxLives: this.maxLives,
+      initialLives: this.initialLives,
+      fortitude: this.fortitude,
+      fortitudeMax: this.fortitudeMax,
+      faculties: { ...this.faculties },
+      facultyDrift: { ...this.facultyDrift },
+      calibrations: this.calibrations,
+      badTakes: this.badTakes.map((entry) => ({ ...entry })),
+      inventory: [...this.inventory],
+      solvedPuzzles: Array.from(this.solvedPuzzles),
+      currentNodeId: this.currentNodeId,
+      clues: this.getClues().map((clue) => ({
+        ...clue,
+        tags: Array.isArray(clue.tags) ? [...clue.tags] : [],
+        links: Array.isArray(clue.links) ? [...clue.links] : [],
+      })),
+      hypotheses: this.getHypotheses().map((entry) => ({ ...entry })),
+      terminal: this.getTerminalState(),
+      caseState: this.getCaseState(),
+      flags: { ...this.flags },
+      character: this.getCharacter(),
+    };
+  }
+
+  /**
+   * Restores session state from a snapshot (either the nested `{ gameState }`
+   * shape produced by SaveSystem, or the flat GameState shape directly).
+   * Restores fields directly to avoid re-triggering gameOver/fainted side
+   * effects, then emits a single `snapshotRestored` event for observers.
+   * @param {Object} snapshot
+   * @returns {GameState}
+   */
+  restoreSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return this;
+
+    const gs =
+      snapshot.gameState && typeof snapshot.gameState === 'object'
+        ? snapshot.gameState
+        : snapshot;
+
+    this.composureMax = clampComposureMax(gs.composureMax ?? this.composureMax);
+    this.maxLives = this.composureMax;
+    this.initialLives = Math.max(0, Math.floor(gs.initialLives ?? this.initialLives));
+    this.lives = Math.max(
+      0,
+      Math.min(this.composureMax, Math.floor(gs.lives ?? this.composureMax))
+    );
+    this.fortitudeMax = clampFortitudeMax(gs.fortitudeMax ?? this.fortitudeMax);
+    this.fortitude = Math.max(
+      0,
+      Math.min(this.fortitudeMax, Math.floor(gs.fortitude ?? this.fortitudeMax))
+    );
+
+    this.faculties = Object.fromEntries(FACULTY_IDS.map((id) => [id, 1]));
+    if (gs.faculties && typeof gs.faculties === 'object') {
+      for (const id of FACULTY_IDS) {
+        const raw = gs.faculties[id];
+        if (Number.isFinite(raw)) {
+          this.faculties[id] = Math.max(0, Math.min(3, Math.floor(raw)));
+        }
+      }
+    }
+
+    this.facultyDrift = Object.fromEntries(FACULTY_IDS.map((id) => [id, 0]));
+    if (gs.facultyDrift && typeof gs.facultyDrift === 'object') {
+      for (const id of FACULTY_IDS) {
+        const raw = gs.facultyDrift[id];
+        if (Number.isFinite(raw)) {
+          this.facultyDrift[id] = Math.max(0, Math.floor(raw));
+        }
+      }
+    }
+
+    this.calibrations = Math.max(
+      0,
+      Math.floor(gs.calibrations ?? 0)
+    );
+    this.badTakes = Array.isArray(gs.badTakes)
+      ? gs.badTakes.map((entry) => ({ ...entry }))
+      : [];
+
+    this.inventory = Array.isArray(gs.inventory) ? [...gs.inventory] : [];
+    this.solvedPuzzles = new Set(
+      Array.isArray(gs.solvedPuzzles) ? gs.solvedPuzzles : []
+    );
+    this.currentNodeId =
+      typeof gs.currentNodeId === 'string' ? gs.currentNodeId : null;
+
+    this.clues = new Map();
+    if (Array.isArray(gs.clues)) {
+      for (const clue of gs.clues) {
+        if (clue && typeof clue.id === 'string') {
+          this.clues.set(clue.id, { ...clue });
+        }
+      }
+    }
+
+    this.hypotheses = Array.isArray(gs.hypotheses)
+      ? gs.hypotheses.map((entry) => ({ ...entry }))
+      : [];
+
+    if (gs.terminal && typeof gs.terminal === 'object') {
+      this.terminal = {
+        coherence: gs.terminal.coherence === undefined ? 3 : gs.terminal.coherence,
+        mode: gs.terminal.mode === undefined ? 'DETERMINISTIC' : gs.terminal.mode,
+        dominantBias:
+          gs.terminal.dominantBias === undefined
+            ? null
+            : gs.terminal.dominantBias,
+        transcript: Array.isArray(gs.terminal.transcript)
+          ? [...gs.terminal.transcript]
+          : [],
+      };
+    }
+
+    if (gs.caseState && typeof gs.caseState === 'object') {
+      const npcs = gs.caseState.npcs && typeof gs.caseState.npcs === 'object'
+        ? gs.caseState.npcs
+        : {};
+      const normalizedNpcs = {};
+      for (const role of Object.keys(npcs)) {
+        const npc = npcs[role] && typeof npcs[role] === 'object' ? npcs[role] : {};
+        normalizedNpcs[role] = {
+          ...npc,
+          disclosed: Array.isArray(npc.disclosed) ? [...npc.disclosed] : [],
+        };
+      }
+      this.caseState = {
+        caseId: gs.caseState.caseId === undefined ? null : gs.caseState.caseId,
+        stage: Math.max(0, Math.floor(gs.caseState.stage ?? 0)),
+        npcs: normalizedNpcs,
+        accusations: Array.isArray(gs.caseState.accusations)
+          ? gs.caseState.accusations.map((entry) => ({ ...entry }))
+          : [],
+      };
+    }
+
+    this.flags =
+      gs.flags && typeof gs.flags === 'object' ? { ...gs.flags } : {};
+
+    this.character =
+      gs.character && typeof gs.character === 'object'
+        ? {
+            allocations: {
+              faculties:
+                gs.character.allocations &&
+                gs.character.allocations.faculties &&
+                typeof gs.character.allocations.faculties === 'object'
+                  ? { ...gs.character.allocations.faculties }
+                  : {},
+              composureMax:
+                gs.character.allocations &&
+                gs.character.allocations.composureMax !== undefined
+                  ? gs.character.allocations.composureMax
+                  : this.composureMax,
+              fortitudeMax:
+                gs.character.allocations &&
+                gs.character.allocations.fortitudeMax !== undefined
+                  ? gs.character.allocations.fortitudeMax
+                  : this.fortitudeMax,
+            },
+            presetId:
+              gs.character.presetId === undefined
+                ? null
+                : gs.character.presetId,
+            createdAt:
+              typeof gs.character.createdAt === 'string'
+                ? gs.character.createdAt
+                : null,
+          }
+        : null;
+
+    if (this.eventBus) {
+      this.eventBus.emit('snapshotRestored', {});
+    }
+
+    return this;
   }
 }
