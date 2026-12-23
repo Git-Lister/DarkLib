@@ -1,22 +1,27 @@
-# TRANCHE 7 — Puzzle Content Expansion, Campus Nodes & Inventory Mechanics
+# TRANCHE 7 — Mystery Layer & Consierge64
 
-> **STATUS: PLACEHOLDER** — scope subject to refinement after preceding tranches land.
+> **STATUS: IN PROGRESS** — 7.0 contracts defined; subsequent tranches remain placeholders.
 
 ## Goal
-Expand from the single library puzzle to multiple campus nodes and puzzles authored
-in YAML without engine edits.
+Build the deterministic-first mystery layer for DarkLib: Faculty/Method Drift,
+clue and hypothesis tracking, constrained NPC dialogue, and the Consierge64
+Archive/Daemon terminal, all fully playable offline with template fallbacks.
 
 ## Deliverables
-- Exercise inventory (`GameState` inventory events), `penalty: true/false` tuning,
-  campaign fail-text humour, terminal interactions, and solved-state persistence
-  across retry.
-- Wire new nodes/buildings to map destinations and interior/single-puzzle
-  transitions with fades.
+- **7.0 — Mystery, Faculty & Consierge64 Contracts**: Faculty constants, case
+  schema/validator, DialogueProvider and TerminalDaemon interfaces with
+  deterministic stubs, backward-compatible `GameState` mystery extensions, and
+  unit tests. See `docs/tranches/Tranche-7.0.md` and `docs/MYSTERY-BIBLE.md`.
+- **7.1+ — Placeholders** (scope subject to refinement after preceding tranches
+  land): Consierge64 terminal overlay/UI, Method Drift and dialectic checks,
+  authored case content, generative dialogue/daemon surfaces, and campus
+  expansion.
 
 ## Out of Scope
 - No audio or post-processing.
 - No serverless production migration (11).
+- No UI, network, LLM calls, or new assets in 7.0.
 
 ## Dependencies
-- Tranche 6D (campus nodes/buildings) and Tranche 6F (interior set and terminal).
-- Existing puzzle runtime, YAML puzzle loader, `GameState`, and `EventBus` (Tranche 4).
+- Existing puzzle runtime, YAML puzzle loader, `GameState`, and `EventBus`
+  (Tranche 4), plus completed Tranche 6 campus/interior work.

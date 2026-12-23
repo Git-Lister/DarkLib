@@ -1,0 +1,61 @@
+# DARKLIB MYSTERY BIBLE
+
+Status: binding for Tranche 7+. Extends `ARCHITECTURE.md` and `AESTHETIC-SPEC.md`.
+
+## Premise
+The player is a new starter Compliance Officer at DarkLib. The library sits on the old All Saints graveyard; an ancient power has leaked into the building and turned staff and students into caricatured versions of themselves, splitting into turf gangs (The Warriors logic). Each gang is tied to a library area and a Faculty — both a university faculty and a mental faculty. “Faculty of…” signs are a recurring joke.
+
+Daemons are literal: computer daemons and possessed caricatures. Consierge64 is the 1980s terminal daemon / personal assistant.
+
+No source-cast names are used. Role stand-ins only.
+
+## Role stand-ins
+- **Player** — New Starter, probationary Compliance Officer; latent Reception.
+- **Duty Officer** — hotshot action-doctor slot; Blunt Force energy.
+- **Facilities Manager** — producer/manager slot; Deadpan/Statute pragmatism.
+- **Writer-in-Residence** — author/creative slot; Auteur melodrama.
+- **Registrar / Bursar** — administrator slot; Statute bureaucracy.
+
+All are caricatured by the unleashed daemons.
+
+## Faculties, departments, gangs and turf
+
+| Faculty | Department | Gang | Turf | Role in play | Risk / blind spot |
+|---|---|---|---|---|---|
+| Statute | Ledger | The Bylaws | Registry / Reading Room | Procedure, records, exact wording, official access | Stonewalled by chaos; misses subtext |
+| Forensics | Ledger | The Microfilmers | Periodicals & Microfilm Basement | Cross-reference, document audit, anomalies | Slow; misses motive |
+| Auteur | Soundstage | The First Draft | Drama / AV Room | Theatrical bluff, framing, grand accusations | Overplays; false certainty, red herrings |
+| Deadpan | Soundstage | The Overdues | Loans Desk / Quiet Floor | Deflation, logistics, negotiation | Kills rapport; ignores uncanny signals |
+| Blunt Force | Soundstage | The Shelvers | Main Stacks | Confrontation, physical search, forcing | Ignites hostility; breaks procedure |
+| Reception | Receiver | The Helpdesk | Reception / Entrance | Trust, emotional subtext, soft disclosures | Trust can be exploited; misses hard evidence |
+| Paranoid Signal | Receiver | The Silence | All Saints Restricted Archive | Pattern spotting, hyperclues, anomalies | Conspiracy spirals; false leads |
+| Consierge64 | The Daemon | — | Terminal | Archive UI, hypothesis drafting, dialectic debate, LLM voice | Only as good as the Archive; tone biased by dominant Faculties |
+
+Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Method Drift grows both competence and mania.
+
+## Progression and failure
+- **Method Drift** is primary: using a Faculty in play raises it.
+- **Editorial Calibrations** are rare explicit points for steering.
+- Faculty values 0–3. Consierge64 voice mirrors dominant/weak Faculties.
+- **Composure** = existing `lives` (3 pips). 0 triggers existing SYSTEM FAILURE / retry.
+- Retry restores Composure and preserves clues, items, solved puzzles and case progress.
+- Any accusation is allowed. A deterministic validator decides correct/wrong ending. Every case has a correct ending; wrong endings are valid play.
+
+## Consierge64
+Two layers:
+1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Faculties readout.
+2. **Daemon** — optional generative assistant over the Archive only. It cannot see `caseState.truth`, undiscovered clues, or un-gated disclosures.
+
+Deterministic-first: `ENABLE_GENERATIVE_AI=false` by default. The game is fully playable offline/template mode.
+
+## Generative surfaces
+- **NPC constrained dialogue**: request carries only allowed knowledge for current trust/clue/stage. Response must pass schema + allowed-ID + disclosure-gate verification; template fallback on failure.
+- **Consierge64 daemon**: Archive-only Q&A, hypothesis critique, suggested enquiries, faculty-biased voice. No spoilers; no unseen clue citations.
+- No raw player text in RemoteReporter by default.
+
+## State summary
+`GameState` extends with: `faculties`, `clues`, `hypotheses`, `terminal`, `caseState`.
+Events: `clueDiscovered`, `clueLinked`, `hypothesisChanged`, `facultyChanged`, `facultyInterjection`, `terminalOpened`, `terminalModeChanged`, `terminalMessage`, `npcTrustChanged`, `npcDisclosure`, `dialogueStarted`, `dialogueEnded`, `accusationSubmitted`, `caseStageChanged`.
+
+## Naming
+Visible signage says DARKLIB. “Consierge64” is spelled exactly as the terminal daemon name. “Daemon” is used for both computer processes and possessed caricatures.

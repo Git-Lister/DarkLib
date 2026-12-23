@@ -1,7 +1,10 @@
+import { FACULTY_IDS } from '../mystery/Faculties.js';
+
 /**
  * GameState holds the transient state of a DarkLib session: lives, solved
- * puzzles, and the current campus node. It publishes domain events through
- * the injected EventBus.
+ * puzzles, and the current campus node, plus the mystery-layer faculties,
+ * clues, hypotheses, terminal and case state. It publishes domain events
+ * through the injected EventBus.
  *
  * @typedef {Object} GameStateConfig
  * @property {number} maxLives - maximum lives (default 3)
@@ -25,6 +28,21 @@ export default class GameState {
     this.solvedPuzzles = new Set();
     this.inventory = [];
     this.currentNodeId = null;
+    this.faculties = Object.fromEntries(FACULTY_IDS.map((id) => [id, 1]));
+    this.clues = new Map();
+    this.hypotheses = [];
+    this.terminal = {
+      coherence: 3,
+      mode: 'DETERMINISTIC',
+      dominantBias: null,
+      transcript: [],
+    };
+    this.caseState = {
+      caseId: null,
+      stage: 0,
+      npcs: {},
+      accusations: [],
+    };
   }
 
   /**
@@ -157,5 +175,181 @@ export default class GameState {
     if (this.eventBus) {
       this.eventBus.emit('nodeArrived', { nodeId });
     }
+  }
+
+  /**
+   * Returns a copy of all faculty values.
+   * @returns {Object<string, number>}
+   */
+  getFaculties() {
+    return { ...this.faculties };
+  }
+
+  /**
+   * Returns the value of a single faculty.
+   * @param {string} id
+   * @returns {number|undefined}
+   */
+  getFaculty(id) {
+    return this.faculties[id];
+  }
+
+  /**
+   * Sets a faculty value clamped to 0-3 and emits facultyChanged.
+   * @param {string} id
+   * @param {number} value
+   * @returns {number}
+   */
+  setFaculty(id, value) {
+    const previous = this.faculties[id] ?? 0;
+    const clamped = Math.max(0, Math.min(3, value));
+    this.faculties[id] = clamped;
+    const delta = clamped - previous;
+    if (this.eventBus) {
+      this.eventBus.emit('facultyChanged', { facultyId: id, value: clamped, delta });
+    }
+    return clamped;
+  }
+
+  /**
+   * Adjusts a faculty value by delta, clamped to 0-3, and emits facultyChanged.
+   * @param {string} id
+   * @param {number} delta
+   * @returns {number}
+   */
+  adjustFaculty(id, delta) {
+    const previous = this.faculties[id] ?? 0;
+    const clamped = Math.max(0, Math.min(3, previous + delta));
+    this.faculties[id] = clamped;
+    if (this.eventBus) {
+      this.eventBus.emit('facultyChanged', {
+        facultyId: id,
+        value: clamped,
+        delta: clamped - previous,
+      });
+    }
+    return clamped;
+  }
+
+  /**
+   * Adds a clue by id, ignoring duplicates, and emits clueDiscovered.
+   * @param {{ id: string }} clue
+   * @returns {boolean}
+   */
+  addClue(clue) {
+    if (!clue || typeof clue.id !== 'string' || this.clues.has(clue.id)) {
+      return false;
+    }
+    this.clues.set(clue.id, clue);
+    if (this.eventBus) {
+      this.eventBus.emit('clueDiscovered', { clue });
+    }
+    return true;
+  }
+
+  /**
+   * Checks whether a clue has been discovered.
+   * @param {string} id
+   * @returns {boolean}
+   */
+  hasClue(id) {
+    return this.clues.has(id);
+  }
+
+  /**
+   * Returns a discovered clue by id.
+   * @param {string} id
+   * @returns {any}
+   */
+  getClue(id) {
+    return this.clues.get(id);
+  }
+
+  /**
+   * Returns an array copy of discovered clues.
+   * @returns {any[]}
+   */
+  getClues() {
+    return Array.from(this.clues.values());
+  }
+
+  /**
+   * Adds a hypothesis and emits hypothesisChanged.
+   * @param {any} hypothesis
+   * @returns {void}
+   */
+  addHypothesis(hypothesis) {
+    this.hypotheses.push(hypothesis);
+    if (this.eventBus) {
+      this.eventBus.emit('hypothesisChanged', {
+        hypothesis,
+        hypotheses: this.getHypotheses(),
+      });
+    }
+  }
+
+  /**
+   * Returns a copy of the hypotheses list.
+   * @returns {any[]}
+   */
+  getHypotheses() {
+    return [...this.hypotheses];
+  }
+
+  /**
+   * Returns a copy of the terminal state.
+   * @returns {Object}
+   */
+  getTerminalState() {
+    return {
+      ...this.terminal,
+      transcript: [...this.terminal.transcript],
+    };
+  }
+
+  /**
+   * Merges a partial terminal state update.
+   * @param {Object} partial
+   * @returns {Object}
+   */
+  setTerminalState(partial = {}) {
+    this.terminal = {
+      ...this.terminal,
+      ...partial,
+    };
+    return this.getTerminalState();
+  }
+
+  /**
+   * Returns a copy of the case state.
+   * @returns {Object}
+   */
+  getCaseState() {
+    return {
+      ...this.caseState,
+      npcs: { ...this.caseState.npcs },
+      accusations: [...this.caseState.accusations],
+    };
+  }
+
+  /**
+   * Merges a partial case state update and emits caseStageChanged when the
+   * stage changes.
+   * @param {Object} partial
+   * @returns {Object}
+   */
+  setCaseState(partial = {}) {
+    const previousStage = this.caseState.stage;
+    this.caseState = {
+      ...this.caseState,
+      ...partial,
+    };
+    if (this.eventBus && this.caseState.stage !== previousStage) {
+      this.eventBus.emit('caseStageChanged', {
+        stage: this.caseState.stage,
+        previousStage,
+      });
+    }
+    return this.getCaseState();
   }
 }

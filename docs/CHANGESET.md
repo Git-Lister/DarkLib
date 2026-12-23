@@ -1919,3 +1919,79 @@ Result: PASS — all 95 tests pass across 11 test files (existing 87 tests + 8 n
 
 ### Mobile
 No mobile-specific regressions introduced: interior procedural textures are 512px with linear filters and no mipmaps (within the 1024px budget), no real-time shadows, no new input listeners, and `PlayerController` touch/click parity, bounds, colliders and door/terminal interactions are preserved. Instancing/LODs remain deferred to 6E after 6F/7.
+
+# CHANGESET — Tranche 7.0
+
+## Summary
+Implemented the Tranche 7.0 mystery-layer contracts only: Faculty/department/gang/daemon constants, structural case validator, dialogue and terminal daemon interfaces with deterministic stubs, backward-compatible `GameState` mystery state extensions, binding Mystery Bible and Tranche 7.0 docs, and unit tests. No UI, network, LLM calls, assets, Method Drift, authored case, or campus expansion.
+
+## Files Created
+- `docs/MYSTERY-BIBLE.md` (moved from the untracked `docs/tranches/MYSTERY-BIBLE.md` to the path referenced by Tranche-7.0)
+- `docs/tranches/Tranche-7.0.md` (already present untracked; kept as agreed content)
+- `src/engine/mystery/Faculties.js`
+- `src/engine/mystery/CaseValidator.js`
+- `src/engine/mystery/DialogueProvider.js`
+- `src/engine/mystery/TerminalDaemon.js`
+- `test/Faculties.test.js`
+- `test/CaseValidator.test.js`
+- `test/GameStateMystery.test.js`
+- `test/MysteryProviders.test.js`
+
+## Files Modified
+- `src/engine/state/GameState.js`
+- `docs/tranches/Tranche-7.md` (updated conflicting old programme overview to the mystery programme, with 7.1+ left as placeholders)
+- `docs/CHANGESET.md`
+
+## Assumptions
+- The Mystery Bible was present as untracked `docs/tranches/MYSTERY-BIBLE.md`; moved to `docs/MYSTERY-BIBLE.md` because Tranche-7.0 and the prompt reference that binding path.
+- `GameState.setFaculty` emits the clamped change delta and `adjustFaculty` emits the actually applied clamped delta.
+- `setCaseState` performs a shallow merge of the partial case state; nested `npcs`/`accusations` are supplied whole when updated.
+- `DeterministicTerminalDaemon` returns `request.fallbackText` when provided, otherwise a fixed archive-only message, and never performs I/O.
+- Added `test/MysteryProviders.test.js` for extra coverage of the required dialogue/daemon interfaces.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/GameState.test.js (6 tests) 16ms
+ ✓ test/Movement.test.js (10 tests) 14ms
+ ✓ test/Outline.test.js (6 tests) 10ms
+ ✓ test/EventBus.test.js (3 tests) 6ms
+ ✓ test/GameStateMystery.test.js (6 tests) 21ms
+ ✓ test/MapData.test.js (7 tests) 8ms
+ ✓ test/Faculties.test.js (4 tests) 17ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 27ms
+ ✓ test/GlbContract.test.js (29 tests) 33ms
+ ✓ test/MysteryProviders.test.js (3 tests) 10ms
+ ✓ test/CaseValidator.test.js (12 tests) 10ms
+ ✓ test/CameraRig.test.js (3 tests) 8ms
+ ✓ test/RemoteReporter.test.js (7 tests) 15ms
+ ✓ test/RoomData.test.js (4 tests) 5ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 78ms
+
+ Test Files  15 passed (15)
+      Tests  120 passed (120)
+   Start at  09:24:50
+   Duration  1.36s (transform 359ms, setup 0ms, collect 1.02s, tests 280ms, environment 9.51s, prepare 2.03s)
+```
+Result: PASS — all 120 tests pass across 15 test files (95 existing tests + 25 new tests: 4 Faculties, 12 CaseValidator, 6 GameStateMystery, 3 MysteryProviders).
