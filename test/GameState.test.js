@@ -26,9 +26,11 @@ describe('GameState', () => {
     expect(handler).toHaveBeenCalledWith({ lives: 2 });
   });
 
-  it('decrementLives triggers gameOver when lives reach 0', () => {
+  it('decrementLives triggers fainted (not gameOver) when lives reach 0', () => {
+    const faintHandler = vi.fn();
     const gameOverHandler = vi.fn();
     const livesHandler = vi.fn();
+    eventBus.on('fainted', faintHandler);
     eventBus.on('gameOver', gameOverHandler);
     eventBus.on('livesChanged', livesHandler);
 
@@ -37,20 +39,31 @@ describe('GameState', () => {
     gameState.decrementLives();
 
     expect(gameState.getLives()).toBe(0);
-    expect(gameOverHandler).toHaveBeenCalledTimes(1);
+    expect(faintHandler).toHaveBeenCalledTimes(1);
+    expect(gameOverHandler).not.toHaveBeenCalled();
     expect(livesHandler).toHaveBeenCalledTimes(3);
   });
 
-  it('does not emit gameOver more than once at zero lives', () => {
+  it('does not emit fainted more than once at zero lives', () => {
     const handler = vi.fn();
-    eventBus.on('gameOver', handler);
+    eventBus.on('fainted', handler);
 
     gameState.decrementLives();
     gameState.decrementLives();
     gameState.decrementLives();
-    gameState.decrementLives(); // clamped at 0 by setLives
+    gameState.decrementLives(); // clamped at 0
 
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('setLives(0) still emits gameOver once for compatibility', () => {
+    const gameOverHandler = vi.fn();
+    eventBus.on('gameOver', gameOverHandler);
+
+    gameState.setLives(0);
+
+    expect(gameState.getLives()).toBe(0);
+    expect(gameOverHandler).toHaveBeenCalledTimes(1);
   });
 
   it('resetLives restores lives and emits livesChanged', () => {

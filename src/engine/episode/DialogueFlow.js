@@ -65,6 +65,13 @@ export function resolveDialogueTake({
   const takeLabel = take.name || take.facultyId || 'TAKE';
 
   if (!resolution.success) {
+    if (
+      role === 'boss' &&
+      gameState &&
+      typeof gameState.adjustFortitude === 'function'
+    ) {
+      gameState.adjustFortitude(-1);
+    }
     return {
       success: false,
       text: `BAD TAKE — ${takeLabel} does not land. They stonewall you.`,

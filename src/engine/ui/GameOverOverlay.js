@@ -98,6 +98,13 @@ export default class GameOverOverlay {
 
   _onRetryClick() {
     this.gameState.resetLives();
+    if (typeof this.gameState.setFortitude === 'function') {
+      const max =
+        typeof this.gameState.getFortitudeMax === 'function'
+          ? this.gameState.getFortitudeMax()
+          : 3;
+      this.gameState.setFortitude(max);
+    }
     this.hide();
     if (this.onRetry) {
       this.onRetry();

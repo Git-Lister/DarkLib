@@ -25,6 +25,9 @@ const STATE_EVENTS = [
   'hypothesisChanged',
   'facultyChanged',
   'livesChanged',
+  'composureMaxChanged',
+  'fortitudeChanged',
+  'characterCreated',
   'inventoryChanged',
   'caseStageChanged',
   'calibrationGranted',
@@ -769,10 +772,26 @@ export class Consierge64 {
   }
 
   _renderStatus() {
-    const lives = this.gameState.getLives();
-    const maxPips = 3;
-    const filled = Math.max(0, Math.min(maxPips, lives));
-    const composurePips = '♥'.repeat(filled) + '♡'.repeat(maxPips - filled);
+    const composureMax =
+      typeof this.gameState.getComposureMax === 'function'
+        ? this.gameState.getComposureMax()
+        : 3;
+    const lives = Math.min(this.gameState.getLives(), composureMax);
+    const filled = Math.max(0, Math.min(composureMax, lives));
+    const composurePips =
+      '♥'.repeat(filled) + '♡'.repeat(composureMax - filled);
+    const fortitudeMax =
+      typeof this.gameState.getFortitudeMax === 'function'
+        ? this.gameState.getFortitudeMax()
+        : 3;
+    const fortitude =
+      typeof this.gameState.getFortitude === 'function'
+        ? this.gameState.getFortitude()
+        : 3;
+    const fortitudeFilled = Math.max(0, Math.min(fortitudeMax, fortitude));
+    const fortitudePips =
+      '▲'.repeat(fortitudeFilled) +
+      '△'.repeat(fortitudeMax - fortitudeFilled);
     const terminal = this.gameState.getTerminalState();
     const faculties = this.gameState.getFaculties();
     const daemonBias = getDaemonBias(this.gameState);
@@ -797,7 +816,8 @@ export class Consierge64 {
       <div class="c64-status-block">
         <div class="c64-section-title">COMPOSURE</div>
         <div class="c64-composure-pips">${composurePips}</div>
-        <div>Composure: ${lives}/3</div>
+        <div>Composure: ${lives}/${composureMax}</div>
+        <div class="c64-fortitude-line">FORTITUDE: ${fortitudePips} (${fortitudeFilled}/${fortitudeMax})</div>
       </div>
       <div class="c64-status-block">
         <div class="c64-section-title">CONSIRGE64 MODE</div>

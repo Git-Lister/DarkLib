@@ -7,9 +7,22 @@ import { FACULTY_IDS } from '../mystery/Faculties.js';
  * through the injected EventBus.
  *
  * @typedef {Object} GameStateConfig
- * @property {number} maxLives - maximum lives (default 3)
+ * @property {number} maxLives - maximum lives/composure ceiling (default 3)
  * @property {number} initialLives - starting lives (default 3)
+ * @property {number} composureMax - composure ceiling, 1-6 (default 3)
+ * @property {number} fortitudeMax - fortitude ceiling (default 3)
+ * @property {number} fortitude - starting fortitude (default fortitudeMax)
  */
+
+function clampComposureMax(value) {
+  const numeric = Number.isFinite(value) ? Math.floor(value) : 3;
+  return Math.max(1, Math.min(6, numeric));
+}
+
+function clampFortitudeMax(value) {
+  const numeric = Number.isFinite(value) ? Math.floor(value) : 3;
+  return Math.max(1, Math.min(6, numeric));
+}
 
 /**
  * @param {import('../events/EventBus.js').default} eventBus - event bus to publish on
@@ -23,8 +36,21 @@ export default class GameState {
   constructor(eventBus, config = {}) {
     this.eventBus = eventBus;
     this.maxLives = config.maxLives ?? 3;
+    this.composureMax = clampComposureMax(
+      config.composureMax ?? config.maxLives ?? 3
+    );
+    this.maxLives = this.composureMax;
     this.initialLives = config.initialLives ?? 3;
-    this.lives = this.initialLives;
+    this.lives = Math.max(0, Math.min(this.composureMax, this.initialLives));
+    this.fortitudeMax = clampFortitudeMax(config.fortitudeMax ?? 3);
+    this.fortitude = Math.max(
+      0,
+      Math.min(
+        this.fortitudeMax,
+        Number.isFinite(config.fortitude) ? Math.floor(config.fortitude) : this.fortitudeMax
+      )
+    );
+    this.character = null;
     this.solvedPuzzles = new Set();
     this.inventory = [];
     this.currentNodeId = null;
@@ -49,21 +75,24 @@ export default class GameState {
   }
 
   /**
-   * Returns the current lives count.
+   * Returns the current lives/composure count.
    * @returns {number}
    */
   getLives() {
-    return this.lives;
+    return Math.min(this.lives, this.composureMax);
   }
 
   /**
-   * Sets lives to a value and emits livesChanged.
+   * Sets lives/composure to a value clamped to 0..composureMax and emits
+   * livesChanged. Directly setting 0 from a positive value emits gameOver
+   * (retained for compatibility); decrementLives() emits fainted instead.
    * @param {number} value
    * @returns {void}
    */
   setLives(value) {
     const previousLives = this.lives;
-    this.lives = Math.max(0, Math.min(this.maxLives, value));
+    const numeric = Number.isFinite(value) ? Math.floor(value) : 0;
+    this.lives = Math.max(0, Math.min(this.composureMax, numeric));
     if (this.eventBus) {
       this.eventBus.emit('livesChanged', { lives: this.lives });
     }
@@ -73,20 +102,210 @@ export default class GameState {
   }
 
   /**
-   * Decrements lives by one and emits livesChanged. Emits gameOver when 0.
+   * Decrements lives/composure by one and emits livesChanged. Reaching 0
+   * emits fainted instead of gameOver (faint reset preserves progress).
    * @returns {void}
    */
   decrementLives() {
-    this.setLives(this.lives - 1);
+    const previousLives = this.lives;
+    const numeric = this.lives - 1;
+    this.lives = Math.max(0, Math.min(this.composureMax, numeric));
+    if (this.eventBus) {
+      this.eventBus.emit('livesChanged', { lives: this.lives });
+    }
+    if (this.lives === 0 && previousLives > 0 && this.eventBus) {
+      this.eventBus.emit('fainted', {});
+    }
   }
 
   /**
-   * Resets lives to the initial value for the retry mechanic and emits
-   * livesChanged.
+   * Restores lives/composure to the composure ceiling for retry/faint reset
+   * and emits livesChanged.
    * @returns {void}
    */
   resetLives() {
-    this.setLives(this.initialLives);
+    this.setLives(this.composureMax);
+  }
+
+  /**
+   * Returns the composure ceiling.
+   * @returns {number}
+   */
+  getComposureMax() {
+    return this.composureMax;
+  }
+
+  /**
+   * Sets the composure ceiling clamped to 1..6, clamping current lives if
+   * needed, and emits composureMaxChanged.
+   * @param {number} value
+   * @returns {number}
+   */
+  setComposureMax(value) {
+    const clamped = clampComposureMax(value);
+    this.composureMax = clamped;
+    this.maxLives = clamped;
+    if (this.lives > clamped) {
+      this.lives = clamped;
+      if (this.eventBus) {
+        this.eventBus.emit('livesChanged', { lives: this.lives });
+      }
+    }
+    if (this.eventBus) {
+      this.eventBus.emit('composureMaxChanged', { value: clamped });
+    }
+    return clamped;
+  }
+
+  /**
+   * Returns the current fortitude.
+   * @returns {number}
+   */
+  getFortitude() {
+    return this.fortitude;
+  }
+
+  /**
+   * Returns the fortitude ceiling.
+   * @returns {number}
+   */
+  getFortitudeMax() {
+    return this.fortitudeMax;
+  }
+
+  /**
+   * Sets the fortitude ceiling clamped to 1..6.
+   * @param {number} value
+   * @returns {number}
+   */
+  setFortitudeMax(value) {
+    const clamped = clampFortitudeMax(value);
+    this.fortitudeMax = clamped;
+    if (this.fortitude > clamped) {
+      this.fortitude = clamped;
+    }
+    return clamped;
+  }
+
+  /**
+   * Sets fortitude clamped to 0..fortitudeMax and emits fortitudeChanged.
+   * @param {number} value
+   * @returns {number}
+   */
+  setFortitude(value) {
+    const numeric = Number.isFinite(value) ? Math.floor(value) : 0;
+    this.fortitude = Math.max(0, Math.min(this.fortitudeMax, numeric));
+    if (this.eventBus) {
+      this.eventBus.emit('fortitudeChanged', {
+        value: this.fortitude,
+        max: this.fortitudeMax,
+      });
+    }
+    return this.fortitude;
+  }
+
+  /**
+   * Adjusts fortitude by delta, clamped to 0..fortitudeMax. Emits
+   * fortitudeChanged and, when reaching 0, gameOver.
+   * @param {number} delta
+   * @returns {{ value: number, gameOver: boolean }}
+   */
+  adjustFortitude(delta) {
+    const previous = this.fortitude;
+    const numericDelta = Number.isFinite(delta) ? delta : 0;
+    const next = Math.max(
+      0,
+      Math.min(this.fortitudeMax, Math.floor(previous + numericDelta))
+    );
+    this.fortitude = next;
+    if (this.eventBus) {
+      this.eventBus.emit('fortitudeChanged', {
+        value: this.fortitude,
+        max: this.fortitudeMax,
+      });
+    }
+    const gameOver = this.fortitude <= 0;
+    if (gameOver && previous > 0 && this.eventBus) {
+      this.eventBus.emit('gameOver', null);
+    }
+    return { value: this.fortitude, gameOver };
+  }
+
+  /**
+   * Applies a character creation allocation: sets faculties, composure max
+   * (and fills composure), fortitude max (and fills fortitude), stores the
+   * character snapshot and emits characterCreated.
+   * @param {Object} character
+   * @returns {Object|null}
+   */
+  applyCharacter(character) {
+    if (!character || typeof character !== 'object') return null;
+    const allocations =
+      character.allocations && typeof character.allocations === 'object'
+        ? character.allocations
+        : character;
+    const facultySource =
+      allocations.faculties && typeof allocations.faculties === 'object'
+        ? allocations.faculties
+        : allocations;
+
+    for (const id of FACULTY_IDS) {
+      const raw = facultySource[id];
+      const clamped = Number.isFinite(raw)
+        ? Math.max(0, Math.min(3, Math.floor(raw)))
+        : 1;
+      this.setFaculty(id, clamped);
+    }
+
+    const composureMax = Number.isFinite(allocations.composureMax)
+      ? allocations.composureMax
+      : this.composureMax;
+    this.setComposureMax(composureMax);
+    this.setLives(this.composureMax);
+
+    const fortitudeMax = Number.isFinite(allocations.fortitudeMax)
+      ? allocations.fortitudeMax
+      : this.fortitudeMax;
+    this.setFortitudeMax(fortitudeMax);
+    this.setFortitude(this.fortitudeMax);
+
+    this.character = {
+      allocations: {
+        faculties: Object.fromEntries(
+          FACULTY_IDS.map((id) => [id, this.faculties[id]])
+        ),
+        composureMax: this.composureMax,
+        fortitudeMax: this.fortitudeMax,
+      },
+      presetId:
+        character.presetId === undefined ? null : character.presetId,
+      createdAt:
+        typeof character.createdAt === 'string' && character.createdAt
+          ? character.createdAt
+          : new Date().toISOString(),
+    };
+
+    const snapshot = this.getCharacter();
+    if (this.eventBus) {
+      this.eventBus.emit('characterCreated', { character: snapshot });
+    }
+    return snapshot;
+  }
+
+  /**
+   * Returns a copy of the created character snapshot, or null.
+   * @returns {Object|null}
+   */
+  getCharacter() {
+    if (!this.character) return null;
+    return {
+      ...this.character,
+      allocations: {
+        faculties: { ...this.character.allocations.faculties },
+        composureMax: this.character.allocations.composureMax,
+        fortitudeMax: this.character.allocations.fortitudeMax,
+      },
+    };
   }
 
   /**

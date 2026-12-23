@@ -317,6 +317,22 @@ export default class MapScene {
   }
 
   /**
+   * Reset the player to the map start position and re-arm arrival zones.
+   * Used by the faint reset when the map is the active scene.
+   * @returns {void}
+   */
+  resetPlayerPosition() {
+    if (!this.playerController) return;
+    this.playerController.setPosition(
+      PLAYER_START.x,
+      0,
+      PLAYER_START.z,
+      Math.PI
+    );
+    this.playerController.resetArrivalZones();
+  }
+
+  /**
    * Update the player controller each frame.
    * @param {number} dt - delta time in seconds
    * @returns {void}

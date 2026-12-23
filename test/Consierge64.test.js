@@ -135,6 +135,30 @@ describe('Consierge64', () => {
     expect(document.querySelector('.c64-content').textContent).toContain('Composure: 2/3');
   });
 
+  it('status tab shows composure and fortitude lines and updates fortitude', () => {
+    const { gameState } = setup();
+    consierge.mount();
+    consierge.open();
+    key('6');
+    expect(document.querySelector('.c64-fortitude-line').textContent).toBe(
+      'FORTITUDE: ▲▲▲ (3/3)'
+    );
+    expect(document.querySelector('.c64-content').textContent).toContain(
+      'Composure: 3/3'
+    );
+
+    gameState.setFortitude(1);
+    expect(document.querySelector('.c64-fortitude-line').textContent).toBe(
+      'FORTITUDE: ▲△△ (1/3)'
+    );
+
+    gameState.setComposureMax(4);
+    gameState.setLives(4);
+    expect(document.querySelector('.c64-composure-pips').textContent).toBe(
+      '♥♥♥♥'
+    );
+  });
+
   it('status tab shows all seven faculty names', () => {
     setup();
     consierge.mount();

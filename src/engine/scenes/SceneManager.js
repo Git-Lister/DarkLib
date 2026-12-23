@@ -38,8 +38,16 @@ export default class SceneManager {
     this.gameState = gameState;
     /** @type {boolean} */
     this.isTransitioning = false;
+    /** @type {boolean} */
+    this.isFainting = false;
+    /** @type {'map'|'interior'|null} */
+    this.currentView = null;
+    /** @type {Promise<void>|null} */
+    this._faintPromise = null;
 
     this._onNodeArrived = this._onNodeArrived.bind(this);
+    this._onFainted = this._onFainted.bind(this);
+    this.eventBus.on('fainted', this._onFainted);
   }
 
   /**
@@ -195,6 +203,7 @@ export default class SceneManager {
       this.mapScene.playerController.resetArrivalZones();
     }
     this.isTransitioning = false;
+    this.currentView = 'map';
     this.setScene(this.mapScene.scene, this.mapScene.camera);
   }
 
@@ -208,7 +217,101 @@ export default class SceneManager {
     }
     this.interiorScene = new InteriorScene(this.eventBus, this.gameState);
     await this.interiorScene.init(this.renderer);
+    this.currentView = 'interior';
     this.setScene(this.interiorScene.scene, this.interiorScene.camera);
+  }
+
+  _isInteriorActive() {
+    if (this.currentView === 'interior') return true;
+    if (this.currentView === 'map') return false;
+    if (this.interiorScene && this.activeScene === this.interiorScene.scene) {
+      return true;
+    }
+    if (this.mapScene && this.activeScene === this.mapScene.scene) {
+      return false;
+    }
+    return Boolean(this.interiorScene && !this.mapScene);
+  }
+
+  _restoreComposure() {
+    if (!this.gameState) return;
+    const max =
+      typeof this.gameState.getComposureMax === 'function'
+        ? this.gameState.getComposureMax()
+        : 3;
+    if (typeof this.gameState.setLives === 'function') {
+      this.gameState.setLives(max);
+    }
+  }
+
+  /**
+   * Handle the fainted event: fade out, reload the current room (or reset
+   * the map player), restore Composure to composureMax, then fade in.
+   * Clues, hypotheses, stage, inventory and case state are preserved.
+   * @returns {Promise<void>}
+   */
+  _onFainted() {
+    if (this.isFainting) {
+      return this._faintPromise || Promise.resolve();
+    }
+    this.isFainting = true;
+    const fade = this.fadeOverlay;
+    const fadeOut =
+      fade && typeof fade.fadeOut === 'function'
+        ? Promise.resolve(fade.fadeOut(300))
+        : Promise.resolve();
+    const fadeIn =
+      fade && typeof fade.fadeIn === 'function'
+        ? () => Promise.resolve(fade.fadeIn(300))
+        : () => Promise.resolve();
+
+    const promise = fadeOut
+      .then(() => {
+        if (this._isInteriorActive()) {
+          const interior = this.interiorScene;
+          const roomId =
+            (interior && interior.currentRoomId) ||
+            (this.gameState && typeof this.gameState.getCurrentNodeId === 'function'
+              ? this.gameState.getCurrentNodeId()
+              : null) ||
+            'entrance';
+          if (interior && typeof interior.loadRoom === 'function') {
+            interior.loadRoom(roomId);
+          }
+          this._restoreComposure();
+        } else {
+          if (
+            this.mapScene &&
+            typeof this.mapScene.resetPlayerPosition === 'function'
+          ) {
+            this.mapScene.resetPlayerPosition();
+          } else if (
+            this.mapScene &&
+            this.mapScene.playerController &&
+            typeof this.mapScene.playerController.setPosition === 'function'
+          ) {
+            this.mapScene.playerController.setPosition(0, 0, 10.5, Math.PI);
+            if (
+              typeof this.mapScene.playerController.resetArrivalZones ===
+              'function'
+            ) {
+              this.mapScene.playerController.resetArrivalZones();
+            }
+          }
+          this._restoreComposure();
+        }
+      })
+      .then(() => fadeIn())
+      .then(() => {
+        this.isFainting = false;
+      })
+      .catch((error) => {
+        this.isFainting = false;
+        console.error('SceneManager faint reset failed', error);
+      });
+
+    this._faintPromise = promise;
+    return promise;
   }
 
   /**

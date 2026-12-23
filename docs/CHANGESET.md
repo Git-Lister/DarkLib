@@ -2642,3 +2642,121 @@ Result: PASS — zero lint errors.
    Duration  2.69s (transform 1.09s, setup 0ms, collect 3.94s, tests 1.92s, environment 22.86s, prepare 4.56s)
 ```
 Result: PASS — all 277 tests pass across 37 test files (266 existing tests + 11 new tests).
+
+# CHANGESET — Tranche 7.5
+
+## Summary
+Implemented the two-health system (Composure + Fortitude), faint reset and character creation on top of Tranche 7.4.1. `GameState` now tracks `composureMax`, `fortitude`, `fortitudeMax` and `character`, with `setFortitude`/`adjustFortitude`, `setComposureMax`, `applyCharacter`/`getCharacter` and the new `fortitudeChanged`, `composureMaxChanged`, `fainted` and `characterCreated` events. `decrementLives()` reaching 0 now emits `fainted` instead of `gameOver`; `setLives(0)` still emits `gameOver`; Fortitude reaching 0 through `adjustFortitude()` emits `gameOver`. Added pure character-creation presets/default/validation/builder (`bureaucrat`, `brawler`, `investigator`; Faculty budget 10, health split 6) and the institutional monospace `CharacterCreationPanel` with presets, steppers, budget/health counters, disabled-until-valid `CONFIRM`, explicit `SKIP (DEFAULTS)`, movement-key blocking and ESC refusal. Startup opens creation when `getCharacter()` is null unless `?skipCreation=1`, which applies the default allocation. `SceneManager` listens to `fainted` for a 300ms fade-out → current-room reload (or map start reset) → Composure restore → 300ms fade-in, preserving progress and guarding re-entry. Fortitude costs now apply to boss failed dialogue takes and finale-cabinet attempts without `clue_stacks_whisper` (warning `THE CABINET REPELS YOU. FORTITUDE DAMAGED.`). HUD and Consierge64 STATUS display Fortitude and dynamic Composure maxima; GameOver retry restores Fortitude too. Updated `docs/MYSTERY-BIBLE.md` and `docs/BACKLOG.md` and added `docs/tranches/Tranche-7.5.md`.
+
+## Files Created
+- `docs/tranches/Tranche-7.5.md`
+- `src/engine/creation/CharacterCreation.js`
+- `src/engine/episode/FinaleFlow.js`
+- `src/engine/ui/CharacterCreationPanel.js`
+- `test/CharacterCreation.test.js`
+- `test/FinaleFlow.test.js`
+- `test/SceneManagerFaint.test.js`
+
+## Files Modified
+- `docs/BACKLOG.md`
+- `docs/CHANGESET.md`
+- `docs/MYSTERY-BIBLE.md`
+- `src/engine/episode/DialogueFlow.js`
+- `src/engine/map/MapScene.js`
+- `src/engine/scenes/SceneManager.js`
+- `src/engine/state/GameState.js`
+- `src/engine/ui/Consierge64.js`
+- `src/engine/ui/GameOverOverlay.js`
+- `src/engine/ui/LivesOverlay.js`
+- `src/main.js`
+- `test/Consierge64.test.js`
+- `test/DialogueFlow.test.js`
+- `test/GameState.test.js`
+- `test/LivesOverlay.test.js`
+
+## Assumptions
+- `DEFAULT_ALLOCATION` (all Faculties 1, Composure max 3, Fortitude max 3) intentionally spends 7 of 10 Faculty points and is valid; the budget is a ceiling rather than a requirement to spend every point, so `SKIP (DEFAULTS)` always validates.
+- Presets use lowercase ids (`bureaucrat`, `brawler`, `investigator`) and each spends all 10 Faculty points with a 6-point health split.
+- `buildCharacter({ preset, custom })` uses `custom` when supplied and validates it; when a preset id is supplied alongside custom, `presetId` records the selected preset. Both nested `{ allocations: { faculties, ... } }` and flat allocation shapes are tolerated by validation/application.
+- Boss failed dialogue takes always cost 1 Fortitude regardless of which Faculty was used; non-boss failed takes remain free and only log `BAD_TAKE`.
+- The finale cabinet gate checks for `clue_stacks_whisper` (the stacks whisper clue) because `clue_necronomicon_slip` is what a successful cabinet interaction grants; using the cabinet without the stacks clue costs 1 Fortitude and reuses the dialogue panel to show the warning.
+- `setLives(0)` retains legacy `gameOver` emission for compatibility; only `decrementLives()` reaching 0 emits `fainted`.
+- `resetLives()` restores Composure to `composureMax` (rather than the constructor's `initialLives`), matching character-creation health maxima and retry/faint restoration; `GameOverOverlay` retry also restores Fortitude to `fortitudeMax`.
+- `LivesOverlay` starts with default 3/3 pips and receives the created character's maxima through `composureMaxChanged`/`fortitudeChanged` emitted by `applyCharacter`.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- Existing tests minimally adjusted for the new semantics: `test/GameState.test.js` `decrementLives` expectations now assert `fainted` (and `setLives(0)` compatibility still asserts `gameOver`); `test/LivesOverlay.test.js` existing assertions query the `.lives-composure` child row instead of the combined parent textContent because the overlay now has two rows. All 277 baseline tests remain green.
+- Added 23 new tests (17 in new test files: 12 CharacterCreation, 3 SceneManagerFaint, 2 FinaleFlow; plus 6 additions: 1 GameState, 2 DialogueFlow, 2 LivesOverlay, 1 Consierge64) for 300 total.
+- No LLM/network calls, no new assets, no `npm run generate-assets`, no `npm run dev`, no visual polish beyond HUD pips, no accusation UX rework (deferred to 7.7, noted in BACKLOG), and no encounter-variety expansion (deferred to 7.6).
+- `docs/MYSTERY-BIBLE.md` progression/failure, readout and event list updated to separate Composure (faint/reset) from Fortitude (Game Over) and document character creation budgets. `docs/BACKLOG.md` notes accusation UX rework for 7.7 and checks off two-health.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/InteractAffordance.test.js (9 tests) 12ms
+ ✓ test/GlbContract.test.js (29 tests) 43ms
+ ✓ test/Dialectic.test.js (6 tests) 10ms
+ ✓ test/MethodDrift.test.js (5 tests) 15ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 22ms
+ ✓ test/GameStateMystery.test.js (6 tests) 11ms
+ ✓ test/CaseValidator.test.js (12 tests) 8ms
+ ✓ test/Movement.test.js (10 tests) 7ms
+ ✓ test/CharacterCreation.test.js (12 tests) 128ms
+ ✓ test/GameStateProgression.test.js (5 tests) 10ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 90ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 134ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 39ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 56ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 86ms
+ ✓ test/DialogueFlow.test.js (6 tests) 62ms
+ ✓ test/SceneManagerFaint.test.js (3 tests) 22ms
+ ✓ test/TutorialFlow.test.js (8 tests) 302ms
+ ✓ test/Consierge64.test.js (31 tests) 535ms
+ ✓ test/RemoteReporter.test.js (7 tests) 18ms
+ ✓ test/MysteryProviders.test.js (4 tests) 9ms
+ ✓ test/EndingOverlay.test.js (3 tests) 128ms
+ ✓ test/DialoguePanel.test.js (5 tests) 143ms
+ ✓ test/GameState.test.js (7 tests) 13ms
+ ✓ test/MapReentry.test.js (3 tests) 12ms
+ ✓ test/CameraRig.test.js (3 tests) 11ms
+ ✓ test/Outline.test.js (6 tests) 20ms
+ ✓ test/FinaleFlow.test.js (2 tests) 48ms
+ ✓ test/MapData.test.js (7 tests) 8ms
+ ✓ test/Faculties.test.js (4 tests) 11ms
+ ✓ test/DialogueSlots.test.js (5 tests) 9ms
+ ✓ test/DaemonBias.test.js (3 tests) 7ms
+ ✓ test/LivesOverlay.test.js (4 tests) 66ms
+ ✓ test/Cast.test.js (4 tests) 9ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 62ms
+ ✓ test/RoomData.test.js (4 tests) 5ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 9ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 4ms
+ ✓ test/Roles.test.js (4 tests) 3ms
+ ✓ test/EventBus.test.js (3 tests) 5ms
+
+ Test Files  40 passed (40)
+      Tests  300 passed (300)
+   Start at  13:06:59
+   Duration  3.04s (transform 1.09s, setup 0ms, collect 4.26s, tests 2.19s, environment 25.86s, prepare 5.39s)
+
+```
+Result: PASS — all 300 tests pass across 40 test files (277 baseline tests + 23 new tests).

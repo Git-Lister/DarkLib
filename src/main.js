@@ -8,10 +8,16 @@ import GameOverOverlay from './engine/ui/GameOverOverlay.js';
 import Consierge64 from './engine/ui/Consierge64.js';
 import DialoguePanel from './engine/ui/DialoguePanel.js';
 import TutorialPanel from './engine/ui/TutorialPanel.js';
+import CharacterCreationPanel from './engine/ui/CharacterCreationPanel.js';
 import EndingOverlay from './engine/ui/EndingOverlay.js';
 import EpisodeRuntime from './engine/episode/EpisodeRuntime.js';
 import { resolveDialogueTake } from './engine/episode/DialogueFlow.js';
 import { handleTutorialInteraction } from './engine/episode/TutorialFlow.js';
+import { handleFinaleCabinetInteraction } from './engine/episode/FinaleFlow.js';
+import {
+  DEFAULT_ALLOCATION,
+  buildCharacter,
+} from './engine/creation/CharacterCreation.js';
 import { MethodDrift } from './engine/mystery/MethodDrift.js';
 import { generateTakes } from './engine/mystery/Dialectic.js';
 import { ROLES } from './engine/mystery/Roles.js';
@@ -53,6 +59,7 @@ async function main() {
   const methodDrift = new MethodDrift(eventBus, gameState);
   const dialoguePanel = new DialoguePanel(eventBus);
   const tutorialPanel = new TutorialPanel();
+  const characterCreationPanel = new CharacterCreationPanel();
   const clueTitles = buildClueTitles(episodeRuntime);
 
   // Stacks progress: the first stacks clue advances the case from stage 1 to 2.
@@ -71,6 +78,38 @@ async function main() {
 
   const livesOverlay = new LivesOverlay(eventBus);
   livesOverlay.render();
+
+  // Show new-starter character creation once on startup unless skipped by
+  // URL (?skipCreation=1). The tutorial desk still gates on stage 0/card.
+  function shouldSkipCharacterCreation() {
+    const search =
+      typeof window !== 'undefined' && window.location
+        ? window.location.search
+        : '';
+    if (!search) return false;
+    try {
+      return (
+        new globalThis.URLSearchParams(search).get('skipCreation') === '1'
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  if (gameState.getCharacter() === null) {
+    if (shouldSkipCharacterCreation()) {
+      const defaultCharacter = buildCharacter({ custom: DEFAULT_ALLOCATION });
+      if (defaultCharacter) {
+        gameState.applyCharacter(defaultCharacter);
+      }
+    } else {
+      characterCreationPanel.open({
+        onConfirm: (character) => {
+          gameState.applyCharacter(character);
+        },
+      });
+    }
+  }
 
   // Self-registers its `gameOver` listener on the event bus.
   new GameOverOverlay(eventBus, gameState, () => {
@@ -185,11 +224,22 @@ async function main() {
       return;
     }
     if (kind === 'finale') {
-      episodeRuntime.discoverClue('clue_necronomicon_slip');
-      if (episodeRuntime.getStage() === 3) {
-        episodeRuntime.setStage(4);
-      }
-      openFinaleBriefing();
+      handleFinaleCabinetInteraction({
+        runtime: episodeRuntime,
+        gameState,
+        openBriefing: openFinaleBriefing,
+        showWarning: (message) => {
+          dialoguePanel.open({
+            title: 'Forbidden Collections',
+            subtitle: 'Special Collections Cabinet',
+            greeting: message,
+            topics: [],
+            takes: [],
+            clueTitles,
+            onTopic: () => '',
+          });
+        },
+      });
     }
   });
 
@@ -225,6 +275,7 @@ async function main() {
     episodeRuntime,
     dialoguePanel,
     tutorialPanel,
+    characterCreationPanel,
     endingOverlay,
   };
 }

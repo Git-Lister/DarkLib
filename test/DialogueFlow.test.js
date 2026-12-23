@@ -99,6 +99,55 @@ describe('DialogueFlow', () => {
     expect(gameState.getFacultyDrift(take.facultyId)).toBe(1);
   });
 
+  it('boss failed take costs Fortitude instead of Composure/lives', () => {
+    const { eventBus, gameState, runtime, methodDrift } = setup();
+    runtime.setStage(2);
+    const take = generateTakes({ kind: 'interrogate' }, gameState, {
+      max: 3,
+      facultyIds: ['statute'],
+    })[0];
+    expect(gameState.getFaculty('statute')).toBe(1);
+    expect(gameState.getFortitude()).toBe(3);
+    expect(gameState.getLives()).toBe(3);
+
+    const result = resolveDialogueTake({
+      role: 'boss',
+      take,
+      runtime,
+      methodDrift,
+      eventBus,
+      gameState,
+    });
+
+    expect(result.success).toBe(false);
+    expect(gameState.getFortitude()).toBe(2);
+    expect(gameState.getFortitudeMax()).toBe(3);
+    expect(gameState.getLives()).toBe(3);
+  });
+
+  it('non-boss failed take does not cost Fortitude or lives', () => {
+    const { eventBus, gameState, runtime, methodDrift } = setup();
+    runtime.setStage(2);
+    gameState.setFaculty('statute', 0);
+    const take = generateTakes({ kind: 'interrogate' }, gameState, {
+      max: 3,
+      facultyIds: ['statute'],
+    })[0];
+
+    const result = resolveDialogueTake({
+      role: 'culprit',
+      take,
+      runtime,
+      methodDrift,
+      eventBus,
+      gameState,
+    });
+
+    expect(result.success).toBe(false);
+    expect(gameState.getFortitude()).toBe(3);
+    expect(gameState.getLives()).toBe(3);
+  });
+
   it('returns a no-take fallback without touching state', () => {
     const { eventBus, gameState, runtime, methodDrift } = setup();
     const result = resolveDialogueTake({

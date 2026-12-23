@@ -45,8 +45,10 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - **Method Drift** is primary: using a Faculty in play raises it.
 - **Editorial Calibrations** are rare explicit points for steering.
 - Faculty values 0–3. Consierge64 voice mirrors dominant/weak Faculties.
-- **Composure** = existing `lives` (3 pips). 0 triggers existing SYSTEM FAILURE / retry.
-- Retry restores Composure and preserves clues, items, solved puzzles and case progress.
+- **Composure** = social/procedural poise (existing `lives`; ceiling `composureMax`). Reaching 0 via `decrementLives()` triggers a **faint**: the current room/map resets and Composure is restored to `composureMax`; clues, hypotheses, stage, inventory, solved puzzles and case progress are kept.
+- **Fortitude** = physical/uncanny resilience (ceiling `fortitudeMax`). Reaching 0 triggers **Game Over** through the existing SYSTEM FAILURE / retry path.
+- **Character creation** allocates points across the 7 Faculties (budget 10, each 0–3) plus Composure max and Fortitude max (split budget 6, each 1–6 and summing to 6). Presets: Bureaucrat, Brawler, Investigator. Default: all Faculties 1, Composure max 3, Fortitude max 3.
+- Retry after Game Over restores Composure and Fortitude and preserves clues, items, solved puzzles and case progress.
 - Any accusation is allowed. A deterministic validator decides correct/wrong ending. Every case has a correct ending; wrong endings are valid play.
 
 ### Implementation rules (7.2)
@@ -54,7 +56,7 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 - A threshold use at Faculty 3 triggers a caricature overreach Bad Take (`CARICATURE_OVERREACH`) and does not exceed 3.
 - Editorial Calibrations are granted as positive integers; spending one raises a chosen Faculty below 3 by +1 and fails at 0 Calibrations, unknown Faculty, or Faculty 3.
 - Bad Takes are logged deterministically as `{ facultyId, reason, context, detail }`.
-- Deterministic dialectic resolution succeeds when the take's Faculty value is at least the difficulty; failure logs `BAD_TAKE`, and an optional penalty decrements Composure.
+- Deterministic dialectic resolution succeeds when the take's Faculty value is at least the difficulty; failure logs `BAD_TAKE`. An optional puzzle penalty decrements Composure; a failed boss dialogue take costs Fortitude instead.
 
 ## Episode Architecture
 - **Roles vs Cast**: Roles are semantic slots (`player`, `boss`, `rival`, `witness`, `culprit`, `redHerring`); Cast members are role stand-ins (`dutyOfficer`, `facilitiesManager`, `writerInResidence`, `registrarBursar`, plus fixed boss `headLibrarian`). The player is always `player`; the Head Librarian is always the boss. No source-cast names are used.
@@ -66,7 +68,7 @@ Competent pole vs caricature pole: “Auteur → Autist” across Faculties. Met
 
 ## Consierge64
 Two layers:
-1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Faculties readout.
+1. **Archive** — deterministic notebook: clues, items, links/recipes, case board, accusation builder, Composure/Fortitude/Faculties readout.
 2. **Daemon** — optional generative assistant over the Archive only. It cannot see `caseState.truth`, undiscovered clues, or un-gated disclosures.
 
 Deterministic-first: `ENABLE_GENERATIVE_AI=false` by default. The game is fully playable offline/template mode.
@@ -77,8 +79,8 @@ Deterministic-first: `ENABLE_GENERATIVE_AI=false` by default. The game is fully 
 - No raw player text in RemoteReporter by default.
 
 ## State summary
-`GameState` extends with: `faculties`, `clues`, `hypotheses`, `terminal`, `caseState`.
-Events: `clueDiscovered`, `clueLinked`, `hypothesisChanged`, `facultyChanged`, `facultyInterjection`, `terminalOpened`, `terminalModeChanged`, `terminalMessage`, `npcTrustChanged`, `npcDisclosure`, `dialogueStarted`, `dialogueEnded`, `accusationSubmitted`, `caseStageChanged`.
+`GameState` extends with: `faculties`, `clues`, `hypotheses`, `terminal`, `caseState`, `fortitude`, `fortitudeMax`, `composureMax`, `character`.
+Events: `clueDiscovered`, `clueLinked`, `hypothesisChanged`, `facultyChanged`, `facultyInterjection`, `terminalOpened`, `terminalModeChanged`, `terminalMessage`, `npcTrustChanged`, `npcDisclosure`, `dialogueStarted`, `dialogueEnded`, `accusationSubmitted`, `caseStageChanged`, `fortitudeChanged`, `composureMaxChanged`, `fainted`, `characterCreated`.
 
 ## Naming
 Visible signage says DARKLIB. “Consierge64” is spelled exactly as the terminal daemon name. “Daemon” is used for both computer processes and possessed caricatures.
