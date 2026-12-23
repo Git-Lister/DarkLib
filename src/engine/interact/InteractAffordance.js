@@ -12,6 +12,7 @@ export const INTERACTABLE_FLAGS = [
   'isNpc',
   'isEpisodeTerminal',
   'isFinale',
+  'isMapEntrance',
 ];
 
 /**

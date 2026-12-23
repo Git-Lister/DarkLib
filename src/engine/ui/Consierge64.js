@@ -30,6 +30,7 @@ const STATE_EVENTS = [
   'calibrationGranted',
   'calibrationSpent',
   'badTakeLogged',
+  'nodeArrived',
 ];
 
 const MOVEMENT_KEYS = new Set([
@@ -412,6 +413,16 @@ export class Consierge64 {
     }
   }
 
+  _objectiveHint() {
+    if (!this.runtime || typeof this.runtime.getStage !== 'function') {
+      return '';
+    }
+    if (this.runtime.getStage() !== 1) return '';
+    if (this.gameState.getCurrentNodeId() === 'stacks') return '';
+    if (!this.gameState.hasClue('clue_library_card')) return '';
+    return 'OBJECTIVE: PROCEED TO MAIN STACKS';
+  }
+
   _onKeyDown(e) {
     const key = e.key;
     const toggleKey = key === '`' || key === '~';
@@ -458,6 +469,11 @@ export class Consierge64 {
       return `<button type="button" class="c64-tab${activeClass}" data-tab="${tab.id}">${tab.label}</button>`;
     }).join('');
 
+    const objectiveHint = this._objectiveHint();
+    const footerText = objectiveHint
+      ? `[~] toggle  [ESC] close  [1-6] tabs  ·  ${objectiveHint}`
+      : '[~] toggle  [ESC] close  [1-6] tabs';
+
     this.overlay.innerHTML = `
       <div class="c64-window">
         <div class="c64-header">
@@ -469,7 +485,7 @@ export class Consierge64 {
         </div>
         <div class="c64-tabs">${tabsHtml}</div>
         <div class="c64-content">${this._renderTabContent()}</div>
-        <div class="c64-footer">[~] toggle  [ESC] close  [1-6] tabs</div>
+        <div class="c64-footer">${escapeHtml(footerText)}</div>
       </div>
     `;
 

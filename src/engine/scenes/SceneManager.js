@@ -191,6 +191,10 @@ export default class SceneManager {
     }
     this.mapScene = new MapScene(this.eventBus, this.gameState);
     await this.mapScene.init(this.renderer, options);
+    if (this.mapScene.playerController) {
+      this.mapScene.playerController.resetArrivalZones();
+    }
+    this.isTransitioning = false;
     this.setScene(this.mapScene.scene, this.mapScene.camera);
   }
 

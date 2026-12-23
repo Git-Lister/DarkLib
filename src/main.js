@@ -7,9 +7,11 @@ import LivesOverlay from './engine/ui/LivesOverlay.js';
 import GameOverOverlay from './engine/ui/GameOverOverlay.js';
 import Consierge64 from './engine/ui/Consierge64.js';
 import DialoguePanel from './engine/ui/DialoguePanel.js';
+import TutorialPanel from './engine/ui/TutorialPanel.js';
 import EndingOverlay from './engine/ui/EndingOverlay.js';
 import EpisodeRuntime from './engine/episode/EpisodeRuntime.js';
 import { resolveDialogueTake } from './engine/episode/DialogueFlow.js';
+import { handleTutorialInteraction } from './engine/episode/TutorialFlow.js';
 import { MethodDrift } from './engine/mystery/MethodDrift.js';
 import { generateTakes } from './engine/mystery/Dialectic.js';
 import { ROLES } from './engine/mystery/Roles.js';
@@ -50,6 +52,7 @@ async function main() {
 
   const methodDrift = new MethodDrift(eventBus, gameState);
   const dialoguePanel = new DialoguePanel(eventBus);
+  const tutorialPanel = new TutorialPanel();
   const clueTitles = buildClueTitles(episodeRuntime);
 
   // Stacks progress: the first stacks clue advances the case from stage 1 to 2.
@@ -141,34 +144,12 @@ async function main() {
     });
   }
 
-  function openTutorialBriefing() {
-    const greeting =
-      'WELCOME, COMPLIANCE OFFICER. I AM CONSIRGE64, DARKLIB\'S STATE-OF-THE-ART LIBRARY SYSTEM.\n\n' +
-      'Your new starter library card has been issued. Note: the old All Saints Library was demolished beyond Mancunian Way. ' +
-      'Restless spirits from the old site now flood under the Way into DarkLib and merge with our new systems and Daemons. ' +
-      'Keep your card on you. It is state of the art.';
-    dialoguePanel.open({
-      title: 'Consierge64',
-      subtitle: 'New Starter Induction',
-      greeting,
-      topics: [
-        {
-          id: 'tutorial_card_notice',
-          kind: 'document',
-          text: 'NEW STARTER LIBRARY CARD ISSUED: you are a probationary Compliance Officer at DarkLib. All Saints residue is active beneath the building.',
-        },
-      ],
-      takes: [],
-      clueTitles,
-      onTopic: (entry) => entry.text,
-    });
-  }
-
   function openFinaleBriefing() {
     const greeting =
       'THE RESTRICTED CABINET OPENS ON A SPECIAL COLLECTIONS SLIP.\n\n' +
-      'The Necronomicon copy pulled during migration is the fusion point. A rogue Consierge64 Daemon is drawing All Saints residue ' +
-      'from beyond Mancunian Way and binding it into DarkLib\'s state-of-the-art systems. The Head Librarian\'s office is waiting for an answer.';
+      'The Necronomicon copy pulled during migration is the fusion point. A rogue Daemon is drawing All Saints residue ' +
+      'from beyond Mancunian Way and binding it into DarkLib\'s state-of-the-art systems. It has been calling itself Consierge64 all along. ' +
+      'The Head Librarian\'s office is waiting for an answer.';
     dialoguePanel.open({
       title: 'Forbidden Collections',
       subtitle: 'Special Collections Cabinet',
@@ -177,7 +158,7 @@ async function main() {
         {
           id: 'finale_necronomicon',
           kind: 'document',
-          text: 'NECRONOMICON SLIP: the copy was pulled during the state-of-the-art catalogue migration and never returned. All Saints residue has fused with the Daemon through the missing copy.',
+          text: 'NECRONOMICON SLIP: the copy was pulled during the state-of-the-art catalogue migration and never returned. All Saints residue has fused with the Daemon through the missing copy. It has been calling itself Consierge64 all along.',
         },
       ],
       takes: [],
@@ -195,13 +176,12 @@ async function main() {
   eventBus.on('episodeTerminalInteracted', (payload) => {
     const kind = payload && payload.kind;
     if (kind === 'tutorial') {
-      gameState.addToInventory('library_card');
-      episodeRuntime.discoverClue('clue_library_card');
-      episodeRuntime.discoverClue('clue_intro_merger');
-      if (episodeRuntime.getStage() === 0) {
-        episodeRuntime.setStage(1);
-      }
-      openTutorialBriefing();
+      handleTutorialInteraction({
+        runtime: episodeRuntime,
+        gameState,
+        openTutorial: (options) => tutorialPanel.openTutorial(options),
+        openReminder: (options) => tutorialPanel.openReminder(options),
+      });
       return;
     }
     if (kind === 'finale') {
@@ -228,13 +208,13 @@ async function main() {
     });
   });
 
-  // Exit the library interior back to the map near the library entrance when
-  // the exit door is clicked.
+  // Exit the library interior back to the map outside the library arrival
+  // zone so walking or clicking the library re-enters without a loop.
   eventBus.on('portalEntered', (payload) => {
     if (payload && payload.target === 'exit') {
       fadeOverlay.fadeOut(500).then(() => {
         return sceneManager
-          .loadMap({ playerStart: { x: 0, z: 7.4 } })
+          .loadMap()
           .then(() => fadeOverlay.fadeIn(500));
       });
     }
@@ -244,6 +224,7 @@ async function main() {
   window.__darklib = {
     episodeRuntime,
     dialoguePanel,
+    tutorialPanel,
     endingOverlay,
   };
 }

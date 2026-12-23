@@ -2528,3 +2528,117 @@ Result: PASS — zero lint errors.
    Duration  2.54s (transform 845ms, setup 0ms, collect 3.01s, tests 1.60s, environment 22.33s, prepare 4.04s)
 ```
 Result: PASS — all 266 tests pass across 35 test files (232 existing tests + 34 new tests: 14 EpisodeRuntime, 5 EpisodeValidator roleDialogue additions, 4 DialogueFlow, 5 DialoguePanel, 3 EndingOverlay, 3 Consierge64 runtime additions).
+
+# CHANGESET — Tranche 7.4.1
+
+## Summary
+Implemented the opening/tutorial redesign and map→DarkLib re-entry hotfix on top of Tranche 7.4. The entrance terminal desk is now a tutorial-only episode terminal (`isEpisodeTerminal: true`, `episodeTerminalKind: 'tutorial'`), detached from the legacy `library-card-catalogue` puzzle (`isTerminal`/`puzzleId` removed; puzzle YAML and PuzzleRuntime retained). First interaction opens a two-screen institutional monospace `TutorialPanel` (closeable via X/ESC, movement keys blocked); acknowledging grants `library_card`, `clue_library_card`, `clue_intro_merger`, sets stage 1 and emits the episode/case stage events. Later interactions show the short reminder line with no duplicate grants. Consierge64's rogue-process name is gated: the Head Librarian warning (knowledge and clue detail) no longer names Consierge64, and the finale reveals “It has been calling itself Consierge64 all along.” Map exits spawn outside the library arrival zone, `resetArrivalZones()` re-arms arrival state on `loadMap`, and clicking the library building on the map emits `nodeArrived('library')` in addition to the walk-in trigger. Added `docs/BACKLOG.md` and recorded the canon naming rule in `docs/MYSTERY-BIBLE.md`.
+
+## Files Created
+- `docs/BACKLOG.md`
+- `docs/tranches/Tranche-7.4.1.md` (replaced placeholder with full spec verbatim)
+- `src/engine/episode/TutorialFlow.js`
+- `src/engine/ui/TutorialPanel.js`
+- `test/TutorialFlow.test.js`
+- `test/MapReentry.test.js`
+
+## Files Modified
+- `content/cases/darklib-state-of-the-art.yaml`
+- `docs/MYSTERY-BIBLE.md`
+- `docs/tranches/Tranche-7.4.1.md`
+- `src/engine/interact/InteractAffordance.js`
+- `src/engine/interior/InteriorScene.js`
+- `src/engine/map/MapScene.js`
+- `src/engine/player/PlayerController.js`
+- `src/engine/scenes/SceneManager.js`
+- `src/engine/ui/Consierge64.js`
+- `src/main.js`
+- `docs/CHANGESET.md`
+
+## Canon naming note (Consierge64 gated)
+Consierge64 is both the player's terminal assistant UI and the rogue process / Daemon antagonist. The rogue process is not named as Consierge64 until stage 3 / Forbidden Collections finale; earlier dialogue refers to “a rogue process” / “a service it has no right to call itself”. `docs/MYSTERY-BIBLE.md` records the duality rule verbatim. In `content/cases/darklib-state-of-the-art.yaml` the `boss_warning` knowledge text and `clue_boss_warning` detail no longer contain the name `Consierge64`; `boss_finale` and the Forbidden Collections finale briefing include “It has been calling itself Consierge64 all along.” Clues, truth, recipes and stage gates are otherwise unchanged.
+
+## Old puzzle detached note
+`InteriorScene._addTerminal` now applies only `ENTRANCE_TERMINAL_USER_DATA` (`isEpisodeTerminal: true`, `episodeTerminalKind: 'tutorial'`). The legacy `isTerminal: true` and `puzzleId: 'library-card-catalogue'` flags are removed from the entrance desk, so `PlayerController` emits only `episodeTerminalInteracted` there. The old puzzle YAML (`src/campaigns/darkplace/puzzles/library-card-catalogue.yaml`), `PuzzleLoader`, and `PuzzleRuntime` remain intact and their tests stay green; the puzzle is simply no longer attached to the entrance desk.
+
+## Map re-entry fix note
+Root cause: after exiting the interior, the old exit path called `loadMap({ playerStart: { x: 0, z: 7.4 } })`. That start point lies inside the library arrival zone (`x[-3,3], z[5.8,7.6]`) and reset box (`x[-4.5,4.5], z[4.3,9.1]`), so `_syncArrivalZones()` marked the zone `inside = true, armed = false`, preventing `nodeArrived('library')` until the player left the reset box and returned. Fixes: the exit path now calls `loadMap()` with the default spawn (`x: 0, z: 10.5`) outside the reset box; `PlayerController.resetArrivalZones()` resets `inside`/`armed` from the current position and is called by `MapScene.init` and `SceneManager.loadMap`; `SceneManager.loadMap` also clears `isTransitioning`. Both re-entry paths work: walking into the arrival zone emits `nodeArrived('library')`, and the library building (and descendants) are tagged `isMapEntrance`/`mapNodeId: 'library'` so clicking it directly emits `nodeArrived('library')` → fade → `loadInterior()`. The sign board is not a map raycast target, so it does not block clicks; its collider remains separate from the building click path.
+
+## Assumptions
+- `TutorialPanel` acknowledges only on the `ACKNOWLEDGE / ISSUE CARD` button after Screen 2; closing via X or ESC before acknowledgement grants nothing, so the next desk click re-opens the tutorial.
+- `grantTutorialRewards` is idempotent through existing `GameState.addToInventory` / `EpisodeRuntime.discoverClue` guards and only calls `runtime.setStage(1)` when stage is below 1; `EpisodeRuntime.setStage`/`GameState.setCaseState` emit `episodeStageChanged`/`caseStageChanged`.
+- The optional tutorial guidance is rendered as a non-intrusive footer line in Consierge64 (`OBJECTIVE: PROCEED TO MAIN STACKS`) at stage 1 while `clue_library_card` is held and the current node is not `stacks`.
+- On the map, clicking the library building emits `nodeArrived` immediately for re-entry while walking into the library arrival zone continues to use the existing reset/armed trigger logic.
+- `clue_boss_warning.detail` was also sanitized to remove the rogue-process name, consistent with the canon note that the Head Librarian warning must not contain `Consierge64`.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- No existing tests were modified; all 266 prior tests remain green. Added 11 new tests (8 TutorialFlow, 3 MapReentry) for 277 total.
+- No LLM/network calls, no new assets, no `npm run generate-assets`, no `npm run dev`, no visual polish, no two-health/character creation, and no accusation rework were performed.
+- The previous deferred-tutorial line in `docs/MYSTERY-BIBLE.md` was updated to reflect the 7.4.1 implementation alongside the new canon note.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/GlbContract.test.js (29 tests) 46ms
+ ✓ test/CaseValidator.test.js (12 tests) 10ms
+ ✓ test/MethodDrift.test.js (5 tests) 10ms
+ ✓ test/GameStateMystery.test.js (6 tests) 11ms
+ ✓ test/InteractAffordance.test.js (9 tests) 9ms
+ ✓ test/GameStateProgression.test.js (5 tests) 17ms
+ ✓ test/Dialectic.test.js (6 tests) 18ms
+ ✓ test/Movement.test.js (10 tests) 13ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 41ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 38ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 134ms
+ ✓ test/RemoteReporter.test.js (7 tests) 21ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 55ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 131ms
+ ✓ test/DialoguePanel.test.js (5 tests) 149ms
+ ✓ test/DialogueFlow.test.js (4 tests) 75ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 108ms
+ ✓ test/TutorialFlow.test.js (8 tests) 148ms
+ ✓ test/Consierge64.test.js (30 tests) 524ms
+ ✓ test/EndingOverlay.test.js (3 tests) 103ms
+ ✓ test/GameState.test.js (6 tests) 25ms
+ ✓ test/MapReentry.test.js (3 tests) 17ms
+ ✓ test/MysteryProviders.test.js (4 tests) 8ms
+ ✓ test/CameraRig.test.js (3 tests) 10ms
+ ✓ test/DialogueSlots.test.js (5 tests) 19ms
+ ✓ test/Faculties.test.js (4 tests) 14ms
+ ✓ test/MapData.test.js (7 tests) 10ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 70ms
+ ✓ test/Outline.test.js (6 tests) 10ms
+ ✓ test/DaemonBias.test.js (3 tests) 9ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 6ms
+ ✓ test/Cast.test.js (4 tests) 7ms
+ ✓ test/Roles.test.js (4 tests) 6ms
+ ✓ test/RoomData.test.js (4 tests) 6ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 11ms
+ ✓ test/EventBus.test.js (3 tests) 6ms
+ ✓ test/LivesOverlay.test.js (2 tests) 23ms
+
+ Test Files  37 passed (37)
+      Tests  277 passed (277)
+   Start at  12:33:06
+   Duration  2.69s (transform 1.09s, setup 0ms, collect 3.94s, tests 1.92s, environment 22.86s, prepare 4.56s)
+```
+Result: PASS — all 277 tests pass across 37 test files (266 existing tests + 11 new tests).

@@ -160,6 +160,8 @@ export default class MapScene {
     this.renderer = null;
     /** @type {PlayerController|null} */
     this.playerController = null;
+    /** @type {THREE.Object3D|null} */
+    this.libraryBuilding = null;
   }
 
   /**
@@ -223,6 +225,14 @@ export default class MapScene {
       building.position.set(node.x, 0, node.z);
       if (node.id === 'library') {
         building.add(createLibraryPlateLabel());
+        building.traverse((child) => {
+          child.userData = {
+            ...(child.userData || {}),
+            isMapEntrance: true,
+            mapNodeId: 'library'
+          };
+        });
+        this.libraryBuilding = building;
       }
       this.scene.add(building);
     }
@@ -297,9 +307,13 @@ export default class MapScene {
     this.playerController.setMode('map');
     this.playerController.setBounds(PLAYER_BOUNDS);
     this.playerController.setColliders(buildMapColliders());
+    this.playerController.setMapInteractables(
+      this.libraryBuilding ? [this.libraryBuilding] : []
+    );
     this.playerController.setArrivalZones(buildArrivalZones());
     const start = options.playerStart || PLAYER_START;
     this.playerController.setPosition(start.x, 0, start.z, Math.PI);
+    this.playerController.resetArrivalZones();
   }
 
   /**
@@ -323,6 +337,7 @@ export default class MapScene {
       this.playerController.dispose();
       this.playerController = null;
     }
+    this.libraryBuilding = null;
     if (this.scene) {
       while (this.scene.children.length > 0) {
         const child = this.scene.children[0];

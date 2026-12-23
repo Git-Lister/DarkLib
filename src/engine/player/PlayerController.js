@@ -111,6 +111,8 @@ export default class PlayerController {
     this.doors = [];
     /** @type {THREE.Mesh[]} */
     this.interactables = [];
+    /** @type {THREE.Object3D[]} */
+    this.mapInteractables = [];
     /** @type {number} */
     this.baseY = 0;
     /** @type {number} */
@@ -262,6 +264,21 @@ export default class PlayerController {
   }
 
   /**
+   * Re-arm map arrival triggers from the controller's current position.
+   * Safe to call after loadMap/interior exit: zones outside the reset box are
+   * armed, and a spawn inside a trigger zone is treated as already inside so
+   * it cannot immediately re-fire until the player leaves and re-enters.
+   * @returns {void}
+   */
+  resetArrivalZones() {
+    for (const zone of this.arrivalZones) {
+      zone.inside = false;
+      zone.armed = true;
+    }
+    this._syncArrivalZones();
+  }
+
+  /**
    * Set the current room and derive interior movement bounds from it.
    * @param {{id:string,x:number,z:number,w:number,d:number}|null} room
    * @returns {void}
@@ -297,6 +314,16 @@ export default class PlayerController {
    */
   setInteractables(interactables) {
     this.interactables = interactables || [];
+  }
+
+  /**
+   * Register map-mode entrance objects (e.g. the library building) so
+   * clicking them emits node arrival and can re-enter interiors.
+   * @param {THREE.Object3D[]} mapInteractables
+   * @returns {void}
+   */
+  setMapInteractables(mapInteractables) {
+    this.mapInteractables = mapInteractables || [];
   }
 
   /**
@@ -481,6 +508,20 @@ export default class PlayerController {
    */
   _handlePointer() {
     this.raycaster.setFromCamera(this.mouse, this.camera);
+
+    if (this.mode === 'map' && this.mapInteractables.length > 0) {
+      const hits = this.raycaster.intersectObjects(this.mapInteractables, true);
+      for (const hit of hits) {
+        const resolved = resolveInteractable(hit.object);
+        if (!resolved) continue;
+        const userData = resolved.userData || {};
+        if (userData.isMapEntrance) {
+          this._emitArrival(userData.mapNodeId || 'library');
+          return;
+        }
+        break;
+      }
+    }
 
     if (this.mode === 'interior') {
       const targets = [...this.doors, ...this.interactables];
@@ -728,6 +769,7 @@ export default class PlayerController {
     this.legR = null;
     this.doors = [];
     this.interactables = [];
+    this.mapInteractables = [];
     this.arrivalZones = [];
     this.colliders = [];
     this.bounds = null;

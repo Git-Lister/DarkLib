@@ -12,7 +12,8 @@ Daemons are literal: computer daemons and possessed caricatures. Consierge64 is 
 - **All Saints Library** is the old site beyond **Mancunian Way**; it was demolished. All Saints is the OLD site, never the current building.
 - Restless spirits from All Saints flood **under Mancunian Way** into DarkLib and attempt to merge with DarkLib’s new systems/Daemons.
 - Map reference: **Oxford Road**, **Mancunian Way A57(M)**, **Chester Street**, and **All Saints Park / old site behind the Way**.
-- Opening/tutorial redesign is deferred to Tranche 7.4.1; Tranche 7.4 uses the existing entrance/stacks rooms and the simple tutorial flow (new starter library card + All Saints → DarkLib plot introduction).
+- Opening/tutorial redesign is implemented in Tranche 7.4.1: the entrance desk runs the Consierge64 welcome and Library Card issuance, introduces the All Saints → DarkLib plot, and sets the objective to proceed to Main Stacks.
+- Consierge64 duality: Consierge64 is the player's terminal assistant UI and also the rogue process / Daemon antagonist of the base scenario. Do not name the rogue process as Consierge64 until stage 3 / Forbidden Collections finale; earlier dialogue should refer to 'a rogue process' / 'a service it has no right to call itself'. Head Librarian warning must not contain the name 'Consierge64'.
 
 No source-cast names are used. Role stand-ins only.
 

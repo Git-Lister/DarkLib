@@ -118,6 +118,13 @@ const FINALE_CABINET = {
   rotation: 0
 };
 
+// The entrance desk is the 7.4.1 onboarding terminal only; the legacy
+// library-card-catalogue terminal puzzle is detached (YAML retained).
+export const ENTRANCE_TERMINAL_USER_DATA = Object.freeze({
+  isEpisodeTerminal: true,
+  episodeTerminalKind: 'tutorial'
+});
+
 /**
  * InteriorScene renders the DarkLib library interior as a cutaway
  * institutional set: procedural carpet/wall/ceiling-texture shell, toon
@@ -588,7 +595,7 @@ export default class InteriorScene {
 
   /**
    * Adds the interactive TerminalDesk prop to the entrance room. Clicking any
-   * part of it emits `interacted` with the card-catalogue puzzle id.
+   * part of it emits `episodeTerminalInteracted` for the tutorial onboarding.
    * @param {{id:string,x:number,z:number,w:number,d:number}} room
    * @returns {void}
    */
@@ -598,12 +605,7 @@ export default class InteriorScene {
     const tz = room.z + ENTRANCE_TERMINAL.dz;
     terminal.position.set(tx, 0, tz);
     terminal.rotation.y = ENTRANCE_TERMINAL.rotation;
-    this._markDescendants(terminal, {
-      isTerminal: true,
-      puzzleId: 'library-card-catalogue',
-      isEpisodeTerminal: true,
-      episodeTerminalKind: 'tutorial'
-    });
+    this._markDescendants(terminal, ENTRANCE_TERMINAL_USER_DATA);
     this.roomRoot.add(terminal);
     this.interactables.push(terminal);
   }

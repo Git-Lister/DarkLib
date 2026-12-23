@@ -112,7 +112,7 @@ clues:
   - id: clue_boss_warning
     title: "Head Librarian's Warning"
     summary: "The Head Librarian warns about a rogue process in Special Collections."
-    detail: "The Head Librarian admits a rogue daemon process is active in Forbidden Collections, calling itself Consierge64 and reading restricted material."
+    detail: "The Head Librarian admits a rogue daemon process is active in Forbidden Collections, calling itself a service it has no right to and reading restricted material."
     tags: [testimony, warning]
     links: [clue_culprit_motive]
     isHyperclue: false
@@ -277,7 +277,7 @@ roleDialogue:
     knowledge:
       - id: boss_warning
         kind: warning
-        text: "There is a rogue process in Special Collections. It is calling itself Consierge64 and it is reading things it should not."
+        text: "There is a rogue process in Special Collections. It calls itself a service it has no right to. Do not trust the terminal. Do not touch the catalogue migration. Do not ask why the shelves breathe."
         disclosure:
           minTrust: 1
           requiresClue: null
@@ -293,7 +293,7 @@ roleDialogue:
         clueId: clue_culprit_motive
       - id: boss_finale
         kind: finale
-        text: "All Saints was demolished beyond Mancunian Way, but its residue never left. It flows under the Way and into our Daemons. The Necronomicon copy is the fusion point."
+        text: "All Saints was demolished beyond Mancunian Way, but its residue never left. It flows under the Way and into our Daemons. The Necronomicon copy is the fusion point. It has been calling itself Consierge64 all along."
         disclosure:
           minTrust: 2
           requiresClue: clue_necronomicon_slip
