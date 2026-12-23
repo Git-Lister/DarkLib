@@ -209,56 +209,90 @@ async function main() {
   }
 
   // --- Boot state routing -------------------------------------------------
+  function showBootFallback(error) {
+    const root = document.getElementById('ui-root') || document.body;
+    const existing = document.getElementById('boot-error');
+    if (existing) existing.remove();
+
+    const element = document.createElement('div');
+    element.id = 'boot-error';
+    element.style.position = 'fixed';
+    element.style.inset = '0';
+    element.style.background = '#000000';
+    element.style.color = '#b00020';
+    element.style.display = 'flex';
+    element.style.alignItems = 'center';
+    element.style.justifyContent = 'center';
+    element.style.zIndex = '600';
+    element.style.pointerEvents = 'auto';
+    element.style.fontFamily = 'Courier New, Courier, monospace';
+    element.style.padding = '24px';
+    element.style.textAlign = 'center';
+    element.textContent =
+      'SYSTEM FAILURE — COULD NOT START.\n' +
+      (error && error.message ? error.message : 'UNKNOWN ERROR');
+    root.appendChild(element);
+  }
+
   async function runState(state) {
-    switch (state) {
-      case STATES.INTRO:
-        consierge.unmount();
-        await introSequence.start();
-        bootFlow.afterIntro();
-        break;
-      case STATES.MENU:
-        consierge.unmount();
-        mainMenu.open({
-          saves: listSaves(),
-          onNewGame: () => {
-            pendingLoad = null;
-            pendingScene = null;
-            bootFlow.onNewGame();
-          },
-          onContinue: () => {
-            pendingLoad = getLatestSave();
-            pendingScene = null;
-            bootFlow.onContinue();
-          },
-          onLoad: (slot) => {
-            const result = loadSlot(slot);
-            pendingLoad = result.ok ? result.snapshot : null;
-            pendingScene = null;
-            bootFlow.onContinue();
-          },
-          onDelete: (slot) => {
-            deleteSlot(slot);
-            mainMenu.refresh(listSaves());
-          },
-        });
-        break;
-      case STATES.CREATION:
-        characterCreationPanel.open({
-          onConfirm: (character) => {
-            gameState.applyCharacter(character);
-            bootFlow.onCreationComplete();
-          },
-        });
-        break;
-      case STATES.EPISODE_BOOT:
-        await episodeBoot();
-        bootFlow.onEpisodeBootComplete();
-        break;
-      case STATES.PLAY:
-        play();
-        break;
-      default:
-        break;
+    try {
+      switch (state) {
+        case STATES.INTRO:
+          consierge.unmount();
+          await introSequence.start();
+          bootFlow.afterIntro();
+          break;
+        case STATES.MENU:
+          consierge.unmount();
+          mainMenu.open({
+            saves: listSaves(),
+            onNewGame: () => {
+              pendingLoad = null;
+              pendingScene = null;
+              bootFlow.onNewGame();
+            },
+            onContinue: () => {
+              pendingLoad = getLatestSave();
+              pendingScene = null;
+              bootFlow.onContinue();
+            },
+            onLoad: (slot) => {
+              const result = loadSlot(slot);
+              pendingLoad = result.ok ? result.snapshot : null;
+              pendingScene = null;
+              bootFlow.onContinue();
+            },
+            onDelete: (slot) => {
+              deleteSlot(slot);
+              mainMenu.refresh(listSaves());
+            },
+          });
+          break;
+        case STATES.CREATION:
+          mainMenu.close();
+          characterCreationPanel.open({
+            onConfirm: (character) => {
+              gameState.applyCharacter(character);
+              bootFlow.onCreationComplete();
+            },
+          });
+          break;
+        case STATES.EPISODE_BOOT:
+          mainMenu.close();
+          await episodeBoot();
+          bootFlow.onEpisodeBootComplete();
+          break;
+        case STATES.PLAY:
+          mainMenu.close();
+          introSequence.close();
+          play();
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      console.error('DarkLib boot failed:', error);
+      showBootFallback(error);
     }
   }
 

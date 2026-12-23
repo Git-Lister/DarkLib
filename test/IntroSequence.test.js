@@ -54,6 +54,15 @@ describe('IntroSequence', () => {
     expect(INTRO_SCRIPT[4]).toBe('Who has DarkLib ensnared today?');
   });
 
+  it('uses hazy glyph years instead of literal years', () => {
+    const text = INTRO_SCRIPT.join('\n\n');
+    expect(text).toContain('19\u259a0');
+    expect(text).toContain('20\u259e0');
+    expect(text).toContain('The records are a little unclear.');
+    expect(text).not.toContain('1974');
+    expect(text).not.toContain('1993');
+  });
+
   it('Enter advances (skips) and removes the DOM', async () => {
     const intro = new IntroSequence();
     const promise = intro.start({ interval: 100000 });

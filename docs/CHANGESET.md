@@ -2890,3 +2890,111 @@ Result: PASS — zero lint errors.
 
 ```
 Result: PASS — all 341 tests pass across 46 test files (300 baseline tests + 41 new tests).
+
+# CHANGESET — Tranche 7.6.1
+
+## Summary
+Hotfix for MainMenu NEW GAME stalling before Character Creation / episode boot, plus a hazy-year intro wording change. The stall was caused by the MainMenu overlay never being closed when the BootFlow left MENU: the CharacterCreationPanel mounted correctly but was rendered underneath the still-open, opaque `.main-menu-overlay`, so the player saw nothing happen. `main.js` now closes the menu when entering CREATION, EPISODE_BOOT and PLAY, and the async boot routing is wrapped in try/catch with a `console.error` and a visible `SYSTEM FAILURE` fallback so an unexpected error no longer freezes silently. `IntroSequence`'s first line no longer names literal years.
+
+## Files Created
+- `docs/tranches/Tranche-7.6.1.md`
+- `test/NewGameFlow.test.js`
+
+## Files Modified
+- `docs/CHANGESET.md`
+- `src/main.js`
+- `src/engine/ui/IntroSequence.js`
+- `test/IntroSequence.test.js`
+
+## NEW GAME fix
+Root cause: on `bootFlow.onNewGame()` the state transitioned MENU → CREATION and `characterCreationPanel.open()` mounted the panel, but `mainMenu.close()` was never called. The CharacterCreationPanel (z-index 180) sat behind the opaque full-screen MainMenu overlay (z-index 400), so NEW GAME appeared to do nothing while SAVE SLOTS / CREDITS (pure in-menu toggles) kept working. Fix: `mainMenu.close()` is now called in the CREATION, EPISODE_BOOT and PLAY routing branches. Hardening: `runState` wraps its body in try/catch, logs via `console.error`, and renders a visible `#boot-error` fallback (instead of freezing). Transitions remain single-fire/guarded and the `bootStateChanged` listener is registered before `bootFlow.start()`.
+
+## Intro wording
+Replaced the literal "Manchester. 1974. Or perhaps 1993 — ..." with hazy glyph phrasing: "Manchester. The year is 19▚0 — or perhaps 20▞0. The records are a little unclear." (the `▚`/`▞` are Unicode quadrant blocks). The remaining lines (All Saints demolition beyond Mancunian Way, state-of-the-art DarkLib, "Who has DarkLib ensnared today?") are unchanged. `test/IntroSequence.test.js` now asserts the glyph tokens and asserts the text does not contain "1974" or "1993".
+
+## Assumptions
+- The `NewGameFlow` integration test mirrors `main.js`'s boot routing with the Three.js/WebGL scene stubbed (real `BootFlow`, `MainMenu`, `CharacterCreationPanel`, `GameState`, `EpisodeRuntime`), since `main.js` itself cannot run under jsdom without a WebGL context.
+- The intro glyphs are rendered deterministically as literal Unicode block characters (no timer-dependent cycling), so tests remain stable.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- No existing tests were modified beyond `test/IntroSequence.test.js` (copy assertions updated for the new first line). All 341 baseline tests remain green; 4 new tests added (3 `NewGameFlow`, 1 `IntroSequence` hazy-year) for 345 total.
+- No LLM/network, no new assets, no `npm run generate-assets`, no `npm run dev`, no encounter spread / leveling / accusation rework.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 5ms
+ ✓ test/CaseValidator.test.js (12 tests) 9ms
+ ✓ test/InteractAffordance.test.js (9 tests) 8ms
+ ✓ test/GameStateMystery.test.js (6 tests) 7ms
+ ✓ test/GlbContract.test.js (29 tests) 27ms
+ ✓ test/MainMenu.test.js (6 tests) 58ms
+ ✓ test/Dialectic.test.js (6 tests) 8ms
+ ✓ test/MethodDrift.test.js (5 tests) 8ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 26ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 29ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 64ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 80ms
+ ✓ test/DialogueFlow.test.js (6 tests) 49ms
+ ✓ test/SaveSystem.test.js (11 tests) 53ms
+ ✓ test/CharacterCreation.test.js (12 tests) 172ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 183ms
+ ✓ test/NewGameFlow.test.js (3 tests) 139ms
+ ✓ test/TutorialFlow.test.js (8 tests) 169ms
+ ✓ test/Consierge64.test.js (31 tests) 436ms
+ ✓ test/GameStateProgression.test.js (5 tests) 12ms
+ ✓ test/RemoteReporter.test.js (7 tests) 20ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 152ms
+ ✓ test/EndingOverlay.test.js (3 tests) 84ms
+ ✓ test/CharacterCreationIntegration.test.js (4 tests) 158ms
+ ✓ test/BootFlow.test.js (9 tests) 15ms
+ ✓ test/DialoguePanel.test.js (5 tests) 124ms
+ ✓ test/MapReentry.test.js (3 tests) 13ms
+ ✓ test/MysteryProviders.test.js (4 tests) 8ms
+ ✓ test/HudGating.test.js (5 tests) 136ms
+ ✓ test/CameraRig.test.js (3 tests) 12ms
+ ✓ test/SceneManagerFaint.test.js (3 tests) 23ms
+ ✓ test/GameState.test.js (7 tests) 22ms
+ ✓ test/FinaleFlow.test.js (2 tests) 28ms
+ ✓ test/Outline.test.js (6 tests) 13ms
+ ✓ test/DialogueSlots.test.js (5 tests) 6ms
+ ✓ test/MapData.test.js (7 tests) 18ms
+ ✓ test/LivesOverlay.test.js (4 tests) 73ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 39ms
+ ✓ test/Cast.test.js (4 tests) 4ms
+ ✓ test/Faculties.test.js (4 tests) 7ms
+ ✓ test/DaemonBias.test.js (3 tests) 7ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 13ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 6ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/Roles.test.js (4 tests) 3ms
+ ✓ test/EventBus.test.js (3 tests) 5ms
+ ✓ test/IntroSequence.test.js (7 tests) 1076ms
+   ✓ IntroSequence > completes naturally with a fast interval 997ms
+
+ Test Files  47 passed (47)
+      Tests  345 passed (345)
+   Start at  13:52:31
+   Duration  3.94s (transform 1.17s, setup 0ms, collect 4.70s, tests 3.61s, environment 35.57s, prepare 5.47s)
+
+```
+Result: PASS — all 345 tests pass across 47 test files (341 baseline tests + 4 new tests).

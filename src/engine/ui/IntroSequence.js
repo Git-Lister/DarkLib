@@ -7,7 +7,7 @@
  */
 
 export const INTRO_SCRIPT = [
-  'Manchester. 1974. Or perhaps 1993 — the records are a little unclear.',
+  'Manchester. The year is 19\u259a0 \u2014 or perhaps 20\u259e0. The records are a little unclear.',
   'When they tore down the old All Saints Library beyond the Mancunian Way, nobody thought to ask what was buried underneath.',
   'Now DarkLib stands in its place: state-of-the-art, fully networked, and only slightly haunted.',
   'Something ancient has learned to read a card catalogue.',
