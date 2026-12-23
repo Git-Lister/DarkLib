@@ -14,7 +14,22 @@ export default class PuzzleLoader {
     const puzzles = {};
     const parsed = yaml.load(catalogueRaw);
     if (parsed && parsed.id) {
-      puzzles[parsed.id] = parsed;
+      const warningsBeforePenalty =
+        Number.isInteger(parsed.warningsBeforePenalty) &&
+        parsed.warningsBeforePenalty >= 0
+          ? parsed.warningsBeforePenalty
+          : 2;
+      puzzles[parsed.id] = {
+        ...parsed,
+        hint:
+          typeof parsed.hint === 'string' && parsed.hint.trim().length > 0
+            ? parsed.hint
+            : null,
+        warnings: Array.isArray(parsed.warnings)
+          ? parsed.warnings.filter((warning) => typeof warning === 'string')
+          : [],
+        warningsBeforePenalty,
+      };
     }
     return puzzles;
   }

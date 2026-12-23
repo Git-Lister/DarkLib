@@ -24,12 +24,17 @@ export default class PuzzleRuntime {
     this.puzzles = {};
     /** @type {string|null} */
     this.currentPuzzleId = null;
+    /** @type {Object<string, number>} */
+    this.wrongCounts = {};
     this.loader = new PuzzleLoader();
     this.modal = new PuzzleModal(eventBus);
     this.modal.onSubmit = (answer) => {
       if (this.currentPuzzleId) {
         this.submitAnswer(this.currentPuzzleId, answer);
       }
+    };
+    this.modal.onClose = () => {
+      this._resetAllWrongCounts();
     };
   }
 
@@ -61,8 +66,30 @@ export default class PuzzleRuntime {
       return;
     }
     this.currentPuzzleId = puzzleId;
+    this.wrongCounts[puzzleId] = 0;
     this.eventBus.emit('puzzleOpened', puzzle);
     this.modal.open(puzzle);
+  }
+
+  /**
+   * Returns the number of wrong answers recorded for a puzzle in the current
+   * modal session.
+   * @param {string} puzzleId
+   * @returns {number}
+   */
+  getWrongCount(puzzleId) {
+    return this.wrongCounts[puzzleId] ?? 0;
+  }
+
+  _resetAllWrongCounts() {
+    this.wrongCounts = {};
+  }
+
+  _warningsBeforePenalty(puzzle) {
+    return Number.isInteger(puzzle.warningsBeforePenalty) &&
+      puzzle.warningsBeforePenalty >= 0
+      ? puzzle.warningsBeforePenalty
+      : 2;
   }
 
   /**
@@ -90,7 +117,26 @@ export default class PuzzleRuntime {
       return;
     }
 
-    if (validation.penalty === true) {
+    const wrongCount = this.getWrongCount(puzzleId) + 1;
+    this.wrongCounts[puzzleId] = wrongCount;
+    const warningsBeforePenalty = this._warningsBeforePenalty(puzzle);
+    const warnings = Array.isArray(puzzle.warnings) ? puzzle.warnings : [];
+
+    if (wrongCount <= warningsBeforePenalty) {
+      const warning =
+        warnings[wrongCount - 1] || 'THAT IS NOT CORRECT. COMPOSURE HELD.';
+      this.eventBus.emit('puzzleWarning', {
+        puzzleId,
+        wrongCount,
+        warning,
+        remaining: warningsBeforePenalty - wrongCount + 1,
+      });
+      return;
+    }
+
+    const penaltyEnabled =
+      validation.penalty === true || puzzle.penalty === true;
+    if (penaltyEnabled) {
       this.gameState.decrementLives(); // emits livesChanged, possibly gameOver
     }
     this.eventBus.emit('puzzleFailed', {

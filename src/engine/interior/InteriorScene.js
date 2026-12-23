@@ -463,6 +463,20 @@ export default class InteriorScene {
       silence.position.set(eastX, 2.6, room.z + 2.8);
       silence.rotation.y = -Math.PI / 2;
       this.roomRoot.add(silence);
+
+      const catalogueSlip = createNoticePlane({
+        name: 'Notice_CatalogueSlip',
+        title: 'CATALOGUE SLIP',
+        lines: [
+          'INSTITUTIONAL BROADCAST, VOL. 3',
+          'SPINE CALL NUMBER: 4012',
+          'FILE UNDER: PERIODICALS'
+        ],
+        width: 1.15,
+        height: 0.95
+      });
+      catalogueSlip.position.set(room.x - 1.2, 2.25, northZ);
+      this.roomRoot.add(catalogueSlip);
     } else if (room.id === 'stacks') {
       const reference = createNoticePlane({
         name: 'Notice_StacksReference',

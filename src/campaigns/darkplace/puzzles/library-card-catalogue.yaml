@@ -3,6 +3,13 @@ title: Library Card Catalogue
 prompt: >-
   The card catalogue drawer is stuck. Enter the four-digit call number printed
   on the spine of "Institutional Broadcast, Vol. 3".
+hint: >-
+  CHECK THE CATALOGUE SLIP PINNED TO THE NORTH WALL — READ THE VOL. 3 SPINE
+  CALL NUMBER.
+warningsBeforePenalty: 2
+warnings:
+  - THE TERMINAL CHIDES YOU. COMPOSURE HELD.
+  - THE CATALOGUE IS LOSING PATIENCE. NEXT ERROR WILL COST YOU.
 validation:
   type: exact
   answer: '4012'

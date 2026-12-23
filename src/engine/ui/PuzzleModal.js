@@ -21,11 +21,16 @@ export default class PuzzleModal {
     this.submitButton = null;
     /** @type {HTMLElement|null} */
     this.failText = null;
+    /** @type {HTMLElement|null} */
+    this.warningText = null;
     /** @type {Object|null} */
     this.currentPuzzle = null;
     /** @type {(answer: string) => void|null} */
     this.onSubmit = null;
+    /** @type {(() => void)|null} */
+    this.onClose = null;
     this._onPuzzleFailed = this._onPuzzleFailed.bind(this);
+    this._onPuzzleWarning = this._onPuzzleWarning.bind(this);
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onSubmitClick = this._onSubmitClick.bind(this);
   }
@@ -77,6 +82,15 @@ export default class PuzzleModal {
     prompt.style.margin = '0 0 16px 0';
     panel.appendChild(prompt);
 
+    if (typeof puzzle.hint === 'string' && puzzle.hint.trim().length > 0) {
+      const hint = document.createElement('p');
+      hint.className = 'puzzle-hint';
+      hint.textContent = `HINT: ${puzzle.hint}`;
+      hint.style.margin = '0 0 12px 0';
+      hint.style.color = '#6b4f00';
+      panel.appendChild(hint);
+    }
+
     const input = document.createElement('input');
     input.type = 'text';
     input.placeholder = 'Answer';
@@ -85,7 +99,15 @@ export default class PuzzleModal {
     input.style.font = 'inherit';
     panel.appendChild(input);
 
+    const warningText = document.createElement('div');
+    warningText.className = 'puzzle-warning';
+    warningText.style.color = '#8a5a00';
+    warningText.style.marginTop = '10px';
+    warningText.style.display = 'none';
+    panel.appendChild(warningText);
+
     const failText = document.createElement('div');
+    failText.className = 'puzzle-fail';
     failText.style.color = '#b00020';
     failText.style.marginTop = '10px';
     failText.style.display = 'none';
@@ -107,12 +129,14 @@ export default class PuzzleModal {
     this.input = input;
     this.submitButton = submitButton;
     this.failText = failText;
+    this.warningText = warningText;
     this.currentPuzzle = puzzle;
 
     input.focus();
     submitButton.addEventListener('click', this._onSubmitClick);
     input.addEventListener('keydown', this._onKeyDown);
     this.eventBus.on('puzzleFailed', this._onPuzzleFailed);
+    this.eventBus.on('puzzleWarning', this._onPuzzleWarning);
   }
 
   /**
@@ -120,6 +144,7 @@ export default class PuzzleModal {
    * @returns {void}
    */
   close() {
+    this._clearWarning();
     if (this.element) {
       if (this.submitButton) {
         this.submitButton.removeEventListener('click', this._onSubmitClick);
@@ -133,8 +158,13 @@ export default class PuzzleModal {
     this.submitButton = null;
     this.input = null;
     this.failText = null;
+    this.warningText = null;
     this.currentPuzzle = null;
     this.eventBus.off('puzzleFailed', this._onPuzzleFailed);
+    this.eventBus.off('puzzleWarning', this._onPuzzleWarning);
+    if (this.onClose) {
+      this.onClose();
+    }
   }
 
   /**
@@ -143,6 +173,7 @@ export default class PuzzleModal {
    * @returns {void}
    */
   submit(answer) {
+    this._clearWarning();
     if (this.onSubmit) {
       this.onSubmit(answer);
     }
@@ -160,9 +191,13 @@ export default class PuzzleModal {
 
   _submit() {
     const answer = this.input ? this.input.value : '';
-    if (this.onSubmit) {
-      this.onSubmit(answer);
-    }
+    this.submit(answer);
+  }
+
+  _clearWarning() {
+    if (!this.warningText) return;
+    this.warningText.textContent = '';
+    this.warningText.style.display = 'none';
   }
 
   _onPuzzleFailed(payload) {
@@ -170,5 +205,17 @@ export default class PuzzleModal {
     if (payload.puzzleId && payload.puzzleId !== this.currentPuzzle.id) return;
     this.failText.textContent = payload.failText ?? '';
     this.failText.style.display = 'block';
+  }
+
+  _onPuzzleWarning(payload) {
+    if (!this.element || !this.currentPuzzle || !this.warningText) return;
+    if (payload.puzzleId && payload.puzzleId !== this.currentPuzzle.id) return;
+    let message = payload.warning || 'THAT IS NOT CORRECT. COMPOSURE HELD.';
+    if (typeof payload.remaining === 'number' && payload.remaining > 0) {
+      const label = payload.remaining === 1 ? 'WARNING' : 'WARNINGS';
+      message += ` COMPOSURE HELD (${payload.remaining} ${label} REMAINING).`;
+    }
+    this.warningText.textContent = message;
+    this.warningText.style.display = 'block';
   }
 }

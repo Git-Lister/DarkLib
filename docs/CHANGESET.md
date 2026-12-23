@@ -2149,3 +2149,81 @@ Result: PASS — zero lint errors.
    Duration  2.05s (transform 625ms, setup 0ms, collect 1.98s, tests 608ms, environment 18.13s, prepare 2.43s)
 ```
 Result: PASS — all 169 tests pass across 21 test files (145 existing tests + 24 new tests: 5 MethodDrift, 6 Dialectic, 3 DaemonBias, 5 GameStateProgression, 2 LivesOverlay, 2 new Consierge64 STATUS tests, and 1 new terminal bias echo test).
+
+# CHANGESET — Tranche 7.2.1
+
+## Summary
+Hotfix for the opening puzzle UX: added optional `hint`, `warnings` and `warningsBeforePenalty` puzzle fields, per-puzzle warning buffering before Composure loss in `PuzzleRuntime`, amber warning display and hint display in `PuzzleModal`, warnings/hint fields on `library-card-catalogue.yaml`, and an in-room CanvasTexture catalogue slip revealing the answer. No assets, network, LLM, or episode architecture changes.
+
+## Files Created
+- `docs/tranches/Tranche-7.2.1.md`
+- `test/PuzzleWarnings.test.js`
+
+## Files Modified
+- `src/engine/puzzle-runtime/PuzzleLoader.js`
+- `src/engine/puzzle-runtime/PuzzleRuntime.js`
+- `src/engine/ui/PuzzleModal.js`
+- `src/campaigns/darkplace/puzzles/library-card-catalogue.yaml`
+- `src/engine/interior/InteriorScene.js`
+- `docs/CHANGESET.md`
+
+## Assumptions
+- No existing `PuzzleRuntime` or `PuzzleModal` test files existed in the repository, so there were no immediate-penalty fixtures to update to `warningsBeforePenalty: 0`.
+- The opening puzzle's answer (`4012`) was not revealed anywhere in the entrance room before this hotfix. Added one small procedural CanvasTexture notice (`Notice_CatalogueSlip`) on the entrance north wall reading `INSTITUTIONAL BROADCAST, VOL. 3 / SPINE CALL NUMBER: 4012 / FILE UNDER: PERIODICALS`, and set the hint to point at the catalogue slip on the north wall. The answer is now reachable from the room.
+- `PuzzleRuntime` honors `penalty: true` at the puzzle top level (matching the YAML schema) and also keeps supporting `validation.penalty: true` for backward compatibility.
+- `PuzzleLoader` normalizes missing `hint` to `null`, missing `warnings` to `[]`, and missing/invalid `warningsBeforePenalty` to `2`.
+- Pending warnings reset when the modal closes, including on correct answers and reopen through `openPuzzle`.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/MapData.test.js (7 tests) 4ms
+ ✓ test/Movement.test.js (10 tests) 6ms
+ ✓ test/Faculties.test.js (4 tests) 7ms
+ ✓ test/CaseValidator.test.js (12 tests) 10ms
+ ✓ test/MysteryProviders.test.js (4 tests) 6ms
+ ✓ test/RemoteReporter.test.js (7 tests) 8ms
+ ✓ test/GameState.test.js (6 tests) 8ms
+ ✓ test/DaemonBias.test.js (3 tests) 4ms
+ ✓ test/GlbContract.test.js (29 tests) 27ms
+ ✓ test/CameraRig.test.js (3 tests) 6ms
+ ✓ test/GameStateProgression.test.js (5 tests) 10ms
+ ✓ test/GameStateMystery.test.js (6 tests) 12ms
+ ✓ test/Dialectic.test.js (6 tests) 11ms
+ ✓ test/MethodDrift.test.js (5 tests) 8ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 40ms
+ ✓ test/Outline.test.js (6 tests) 12ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 37ms
+ ✓ test/Consierge64.test.js (27 tests) 263ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 129ms
+ ✓ test/EventBus.test.js (3 tests) 3ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/LivesOverlay.test.js (2 tests) 19ms
+
+ Test Files  22 passed (22)
+      Tests  177 passed (177)
+   Start at  11:17:00
+   Duration  2.27s (transform 706ms, setup 0ms, collect 2.42s, tests 633ms, environment 19.53s, prepare 3.69s)
+```
+Result: PASS — all 177 tests pass across 22 test files (169 existing tests + 8 new PuzzleWarnings tests).
