@@ -490,6 +490,18 @@ export default class PlayerController {
           const resolved = resolveInteractable(hit.object);
           if (!resolved) continue;
           const userData = resolved.userData || {};
+          if (userData.isNpc && this.eventBus) {
+            this.eventBus.emit('npcInteracted', {
+              npcRole: userData.npcRole
+            });
+            return;
+          }
+          if (userData.isEpisodeTerminal && this.eventBus) {
+            this.eventBus.emit('episodeTerminalInteracted', {
+              kind: userData.episodeTerminalKind || 'tutorial'
+            });
+            return;
+          }
           if (userData.isDoor && this.eventBus) {
             this.eventBus.emit('portalEntered', {
               doorId: userData.doorId,

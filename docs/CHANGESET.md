@@ -2415,3 +2415,116 @@ Result: PASS — zero lint errors.
    Duration  2.39s (transform 666ms, setup 0ms, collect 2.28s, tests 1.23s, environment 20.05s, prepare 4.13s)
 ```
 Result: PASS — all 232 tests pass across 31 test files (219 existing tests + 13 new tests: 4 PuzzleModalClose, 9 InteractAffordance).
+
+# CHANGESET — Tranche 7.4
+
+## Summary
+Implemented the first playable vertical-slice base episode, `DARKLIB: STATE OF THE ART`, on top of the 7.3 episode/shuffle architecture and 7.0–7.2 mystery systems. Added the authored EpisodeDefinition YAML and optional `roleDialogue` validation, `EpisodeRuntime` (seeded shuffle, GameState case/NPC hydration, clue discovery, gated knowledge, recipes and accusations), `DialogueFlow` (deterministic take resolution with Method Drift), `NpcStandin` (cloned player.glb stand-ins with cast-coloured coats and CanvasTexture name tags), `DialoguePanel`, `EndingOverlay`, InteriorScene NPC/finale/tutorial placement and colliders, Consierge64 live case board/links/accusation wiring, and main.js episode/dialogue/ending integration. Opening/tutorial redesign remains deferred to 7.4.1.
+
+## Files Created
+- `content/cases/darklib-state-of-the-art.yaml`
+- `docs/tranches/Tranche-7.4.md`
+- `docs/tranches/Tranche-7.4.1.md`
+- `src/engine/episode/EpisodeRuntime.js`
+- `src/engine/episode/DialogueFlow.js`
+- `src/engine/episode/NpcStandin.js`
+- `src/engine/ui/DialoguePanel.js`
+- `src/engine/ui/EndingOverlay.js`
+- `test/EpisodeRuntime.test.js`
+- `test/DialogueFlow.test.js`
+- `test/DialoguePanel.test.js`
+- `test/EndingOverlay.test.js`
+
+## Files Modified
+- `docs/MYSTERY-BIBLE.md`
+- `docs/EPISODE-SCHEMA.md`
+- `src/engine/mystery/EpisodeValidator.js`
+- `src/engine/ui/Consierge64.js`
+- `src/engine/interior/InteriorScene.js`
+- `src/engine/player/PlayerController.js`
+- `src/main.js`
+- `test/EpisodeValidator.test.js`
+- `test/Consierge64.test.js`
+- `docs/CHANGESET.md`
+
+## Canon / Map note
+DarkLib is the current library in the former John Dalton West building with janky “state of the art” systems; visible signage stays `DARKLIB`. The old All Saints Library was demolished beyond Mancunian Way; spirits flood under the Way into DarkLib and merge with its systems/Daemons. Map reference: Oxford Road, Mancunian Way A57(M), Chester Street, All Saints Park/old site behind the Way. The episode tutorial establishes the new starter Compliance Officer, new library card, Consierge64 and this All Saints → DarkLib plot.
+
+## Opening / Tutorial Redesign
+Opening/tutorial redesign is DEFERRED to Tranche 7.4.1 (`docs/tranches/Tranche-7.4.1.md`): Library Card onboarding, All Saints → DarkLib plot introduction, proper flow. 7.4 uses the existing entrance/stacks rooms and simple tutorial interaction.
+
+## Assumptions
+- `EpisodeValidator` continues to accept top-level `encounters` with `zoneId` (as in the existing base fixture); the authored YAML follows that schema.
+- `DialogueFlow.resolveDialogueTake` is a pure helper separate from `DialoguePanel` so success/failure, clue reveal and Method Drift recording can be tested without DOM.
+- `EpisodeRuntime.getAllRoles()` returns the hydrated non-player episode roles (`boss` plus the four shufflable roles); `getZoneByRole` maps shufflable roles to the stacks zone, boss to the boss zone, player/tutorial to the entrance zone and forbidden/finale to the finale zone.
+- Stacks NPC positions use offsets around the stacks room centre (0, -15) and are kept clear of shelf, finale-cabinet and door colliders; boss stands near the far end at world (0, 0, -23), finale cabinet near (-6, 0, -22).
+- The entrance terminal desk retains legacy `isTerminal`/`puzzleId` data but carries `isEpisodeTerminal: true, episodeTerminalKind: 'tutorial'`; `PlayerController` resolves `isNpc`/`isEpisodeTerminal` before legacy terminal handling so the tutorial flow takes precedence while legacy terminal interaction still works without the episode flag.
+- Stage progression is driven by the vertical-slice flow: tutorial 0→1, first discovered stacks clue 1→2, successful boss take 2→3, finale terminal 3→4.
+- Consierge64 keeps the no-runtime `'RECIPE SYSTEM NOT YET ACTIVE'` fallback so the existing placeholder test remains valid; when a runtime is attached, LINKS delegates to `runtime.tryCombine`.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+- Minimal existing-test adjustment: `test/Consierge64.test.js` previously asserted disabled ACCUSE placeholders for an active case. Tranche 7.4 requires an enabled ACCUSE form when `caseId` is set, so that test now asserts the enabled form (submit button not disabled, suspect options rendered). No other existing tests were changed.
+- No new GLB assets were generated; NPCs are cloned `player.glb` stand-ins with palette-material overrides and CanvasTexture name tags. No `npm run dev`, `npm run generate-assets`, LLM/network, two-health/character-creation, visual polish or audio work was performed.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 18ms
+ ✓ test/GlbContract.test.js (29 tests) 39ms
+ ✓ test/MethodDrift.test.js (5 tests) 18ms
+ ✓ test/Dialectic.test.js (6 tests) 14ms
+ ✓ test/RemoteReporter.test.js (7 tests) 19ms
+ ✓ test/GameStateMystery.test.js (6 tests) 10ms
+ ✓ test/DialoguePanel.test.js (5 tests) 93ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 31ms
+ ✓ test/CaseValidator.test.js (12 tests) 10ms
+ ✓ test/EndingOverlay.test.js (3 tests) 93ms
+ ✓ test/GameStateProgression.test.js (5 tests) 15ms
+ ✓ test/DialogueFlow.test.js (4 tests) 34ms
+ ✓ test/EpisodeValidator.test.js (20 tests) 32ms
+ ✓ test/InteractAffordance.test.js (9 tests) 14ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 33ms
+ ✓ test/EpisodeRuntime.test.js (14 tests) 103ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 118ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 154ms
+ ✓ test/Consierge64.test.js (30 tests) 538ms
+ ✓ test/GameState.test.js (6 tests) 9ms
+ ✓ test/Outline.test.js (6 tests) 10ms
+ ✓ test/MysteryProviders.test.js (4 tests) 7ms
+ ✓ test/DialogueSlots.test.js (5 tests) 5ms
+ ✓ test/MapData.test.js (7 tests) 10ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 58ms
+ ✓ test/DaemonBias.test.js (3 tests) 6ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 14ms
+ ✓ test/Cast.test.js (4 tests) 8ms
+ ✓ test/RoomData.test.js (4 tests) 5ms
+ ✓ test/Faculties.test.js (4 tests) 8ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 18ms
+ ✓ test/LivesOverlay.test.js (2 tests) 41ms
+ ✓ test/Roles.test.js (4 tests) 5ms
+ ✓ test/EventBus.test.js (3 tests) 5ms
+
+ Test Files  35 passed (35)
+      Tests  266 passed (266)
+   Start at  12:00:56
+   Duration  2.54s (transform 845ms, setup 0ms, collect 3.01s, tests 1.60s, environment 22.33s, prepare 4.04s)
+```
+Result: PASS — all 266 tests pass across 35 test files (232 existing tests + 34 new tests: 14 EpisodeRuntime, 5 EpisodeValidator roleDialogue additions, 4 DialogueFlow, 5 DialoguePanel, 3 EndingOverlay, 3 Consierge64 runtime additions).

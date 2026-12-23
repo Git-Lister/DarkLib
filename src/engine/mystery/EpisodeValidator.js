@@ -4,7 +4,7 @@
  */
 import { FACULTY_IDS } from './Faculties.js';
 import { CAST_IDS, SHUFFLABLE_CAST_IDS } from './Cast.js';
-import { SHUFFLABLE_ROLES } from './Roles.js';
+import { ROLE_IDS, SHUFFLABLE_ROLES } from './Roles.js';
 import {
   ENCOUNTER_KINDS,
   isValidEncounterKind,
@@ -361,6 +361,106 @@ export function validateEpisode(def) {
           );
         }
       });
+    }
+  }
+
+  // Optional roleDialogue extension keyed by role (never by cast).
+  if (def.roleDialogue !== undefined && def.roleDialogue !== null) {
+    if (!isPlainObject(def.roleDialogue)) {
+      errors.push('roleDialogue must be an object');
+    } else {
+      for (const role of Object.keys(def.roleDialogue)) {
+        if (!ROLE_IDS.includes(role)) {
+          errors.push(`roleDialogue contains unknown role: ${role}`);
+          continue;
+        }
+        const roleEntry = def.roleDialogue[role];
+        if (!isPlainObject(roleEntry)) {
+          errors.push(`roleDialogue.${role} must be an object`);
+          continue;
+        }
+        if (!isNonEmptyString(roleEntry.greeting)) {
+          errors.push(`roleDialogue.${role}.greeting must be a non-empty string`);
+        }
+        if (!Array.isArray(roleEntry.knowledge)) {
+          errors.push(`roleDialogue.${role}.knowledge must be an array`);
+        } else {
+          const knowledgeIds = new Set();
+          roleEntry.knowledge.forEach((entry, index) => {
+            const prefix = `roleDialogue.${role}.knowledge[${index}]`;
+            if (!isPlainObject(entry)) {
+              errors.push(`${prefix} must be an object`);
+              return;
+            }
+            if (!isNonEmptyString(entry.id)) {
+              errors.push(`${prefix}.id must be a non-empty string`);
+            } else if (knowledgeIds.has(entry.id)) {
+              errors.push(`Duplicate knowledge id in roleDialogue.${role}: ${entry.id}`);
+            } else {
+              knowledgeIds.add(entry.id);
+            }
+            if (!isNonEmptyString(entry.kind)) {
+              errors.push(`${prefix}.kind must be a non-empty string`);
+            }
+            if (!isNonEmptyString(entry.text)) {
+              errors.push(`${prefix}.text must be a non-empty string`);
+            }
+            if (entry.clueId !== undefined && entry.clueId !== null) {
+              if (typeof entry.clueId !== 'string' || !clueIds.has(entry.clueId)) {
+                errors.push(
+                  `${prefix}.clueId references unknown clue id: ${entry.clueId}`
+                );
+              }
+            }
+            const disclosure = entry.disclosure;
+            if (!isPlainObject(disclosure)) {
+              errors.push(`${prefix}.disclosure must be an object`);
+            } else {
+              if (
+                !Number.isInteger(disclosure.minTrust) ||
+                disclosure.minTrust < 0
+              ) {
+                errors.push(
+                  `${prefix}.disclosure.minTrust must be an integer >= 0`
+                );
+              }
+              if (
+                disclosure.requiresClue !== null &&
+                disclosure.requiresClue !== undefined
+              ) {
+                if (
+                  typeof disclosure.requiresClue !== 'string' ||
+                  !clueIds.has(disclosure.requiresClue)
+                ) {
+                  errors.push(
+                    `${prefix}.disclosure.requiresClue references unknown clue id: ${disclosure.requiresClue}`
+                  );
+                }
+              }
+              if (
+                !Number.isInteger(disclosure.notBeforeStage) ||
+                disclosure.notBeforeStage < 0
+              ) {
+                errors.push(
+                  `${prefix}.disclosure.notBeforeStage must be an integer >= 0`
+                );
+              }
+            }
+          });
+        }
+        const fallback = roleEntry.fallback;
+        if (!isPlainObject(fallback)) {
+          errors.push(`roleDialogue.${role}.fallback must be an object`);
+        } else {
+          for (const fallbackKey of ['unknown', 'tooEarly', 'lowTrust']) {
+            if (!isNonEmptyString(fallback[fallbackKey])) {
+              errors.push(
+                `roleDialogue.${role}.fallback.${fallbackKey} must be a non-empty string`
+              );
+            }
+          }
+        }
+      }
     }
   }
 

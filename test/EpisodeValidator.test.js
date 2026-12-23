@@ -142,4 +142,147 @@ describe('EpisodeValidator', () => {
       result.errors.some((e) => e.includes('links references unknown clue id'))
     ).toBe(true);
   });
+
+  it('accepts valid optional roleDialogue keyed by role', () => {
+    const def = baseDef();
+    def.roleDialogue = {
+      boss: {
+        greeting: 'State of the art.',
+        knowledge: [
+          {
+            id: 'boss_warning',
+            kind: 'warning',
+            text: 'A rogue daemon is active.',
+            disclosure: {
+              minTrust: 1,
+              requiresClue: 'clue_a',
+              notBeforeStage: 1,
+            },
+            clueId: 'clue_a',
+          },
+        ],
+        fallback: {
+          unknown: 'Unknown.',
+          tooEarly: 'Too early.',
+          lowTrust: 'Low trust.',
+        },
+      },
+    };
+    const result = validateEpisode(def);
+    expect(result).toEqual({ valid: true, errors: [] });
+  });
+
+  it('rejects roleDialogue entries with unknown clue ids', () => {
+    const def = baseDef();
+    def.roleDialogue = {
+      culprit: {
+        greeting: 'Hello.',
+        knowledge: [
+          {
+            id: 'k1',
+            kind: 'document',
+            text: 'Missing clue.',
+            disclosure: {
+              minTrust: 1,
+              requiresClue: 'missing_required',
+              notBeforeStage: 1,
+            },
+            clueId: 'missing_output',
+          },
+        ],
+        fallback: {
+          unknown: 'Unknown.',
+          tooEarly: 'Too early.',
+          lowTrust: 'Low trust.',
+        },
+      },
+    };
+    const result = validateEpisode(def);
+    expect(result.valid).toBe(false);
+    expect(
+      result.errors.some((e) =>
+        e.includes('roleDialogue.culprit.knowledge[0].clueId references unknown clue id')
+      )
+    ).toBe(true);
+    expect(
+      result.errors.some((e) =>
+        e.includes(
+          'roleDialogue.culprit.knowledge[0].disclosure.requiresClue references unknown clue id'
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('rejects roleDialogue entries missing fallback strings', () => {
+    const def = baseDef();
+    def.roleDialogue = {
+      witness: {
+        greeting: 'Hello.',
+        knowledge: [],
+        fallback: { unknown: 'Unknown.' },
+      },
+    };
+    const result = validateEpisode(def);
+    expect(result.valid).toBe(false);
+    expect(
+      result.errors.some((e) =>
+        e.includes('roleDialogue.witness.fallback.tooEarly must be a non-empty string')
+      )
+    ).toBe(true);
+    expect(
+      result.errors.some((e) =>
+        e.includes('roleDialogue.witness.fallback.lowTrust must be a non-empty string')
+      )
+    ).toBe(true);
+  });
+
+  it('rejects roleDialogue keyed by an unknown role or cast id', () => {
+    const def = baseDef();
+    def.roleDialogue = {
+      dutyOfficer: {
+        greeting: 'Hello.',
+        knowledge: [],
+        fallback: {
+          unknown: 'Unknown.',
+          tooEarly: 'Too early.',
+          lowTrust: 'Low trust.',
+        },
+      },
+    };
+    const result = validateEpisode(def);
+    expect(result.valid).toBe(false);
+    expect(
+      result.errors.some((e) =>
+        e.includes('roleDialogue contains unknown role: dutyOfficer')
+      )
+    ).toBe(true);
+  });
+
+  it('rejects duplicate knowledge ids within one role', () => {
+    const def = baseDef();
+    const entry = {
+      id: 'same_id',
+      kind: 'alibi',
+      text: 'Text.',
+      disclosure: { minTrust: 1, requiresClue: null, notBeforeStage: 1 },
+    };
+    def.roleDialogue = {
+      rival: {
+        greeting: 'Hello.',
+        knowledge: [entry, { ...entry }],
+        fallback: {
+          unknown: 'Unknown.',
+          tooEarly: 'Too early.',
+          lowTrust: 'Low trust.',
+        },
+      },
+    };
+    const result = validateEpisode(def);
+    expect(result.valid).toBe(false);
+    expect(
+      result.errors.some((e) =>
+        e.includes('Duplicate knowledge id in roleDialogue.rival: same_id')
+      )
+    ).toBe(true);
+  });
 });

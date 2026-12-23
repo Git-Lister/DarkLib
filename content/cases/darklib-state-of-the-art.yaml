@@ -1,0 +1,304 @@
+id: darklib-state-of-the-art
+title: "DARKLIB: STATE OF THE ART"
+
+roles:
+  culprit:
+    pool: [dutyOfficer, facilitiesManager, writerInResidence, registrarBursar]
+  witness:
+    pool: [dutyOfficer, facilitiesManager, writerInResidence, registrarBursar]
+  rival:
+    pool: [dutyOfficer, facilitiesManager, writerInResidence, registrarBursar]
+  redHerring:
+    pool: [dutyOfficer, facilitiesManager, writerInResidence, registrarBursar]
+  boss:
+    fixed: headLibrarian
+
+zones:
+  - id: entrance
+    name: "Entrance / Reception"
+    area: entrance
+    fixedFaculty: reception
+    isTutorial: true
+  - id: stacks
+    name: Main Stacks
+    area: stacks
+    shufflePool: true
+    facultyPool: [bluntForce, deadpan, auteur, forensics]
+  - id: boss
+    name: "Head Librarian's Office"
+    area: stacks
+    fixedFaculty: statute
+    isBoss: true
+  - id: forbidden
+    name: "Forbidden Collections / Special Collections"
+    area: stacks
+    fixedFaculty: paranoidSignal
+    isFinale: true
+
+encounters:
+  - id: tutorial_intro
+    zoneId: entrance
+    kind: bureaucracy
+    label: "Collect your new starter library card from Consierge64"
+  - id: tutorial_card
+    zoneId: entrance
+    kind: buddy
+    label: "Check in with the reception desk"
+  - id: stacks_encounter
+    zoneId: stacks
+    kind: buddy
+    label: "Confront the staff gathered among the stacks"
+  - id: boss_confrontation
+    zoneId: boss
+    kind: boss
+    label: "Interrogate the Head Librarian about the state-of-the-art upgrade"
+    difficulty: 2
+  - id: finale_ritual
+    zoneId: forbidden
+    kind: strangeHappening
+    label: "Open the restricted cabinet in Forbidden Collections"
+    difficulty: 3
+
+clues:
+  - id: clue_library_card
+    title: "New Starter Library Card"
+    summary: "A fresh DarkLib library card issued by Consierge64."
+    detail: "The card names you as a probationary Compliance Officer. Consierge64 printed it twice and insisted that was state of the art."
+    tags: [tutorial, identity]
+    links: [clue_intro_merger]
+    isHyperclue: false
+  - id: clue_intro_merger
+    title: "All Saints Residue"
+    summary: "All Saints demolition disturbed restless spirits that now flood under Mancunian Way into DarkLib's new systems."
+    detail: "The old All Saints Library was demolished beyond Mancunian Way. Since the catalogue migration began, residue from the old site has been flowing under the Way and merging with DarkLib's state-of-the-art systems."
+    tags: [hyperclue, anomaly, canon]
+    links: [clue_demolition_manifest, clue_catalogue_gap, clue_necronomicon_slip]
+    isHyperclue: true
+  - id: clue_demolition_manifest
+    title: "All Saints Demolition Manifest"
+    summary: "A demolition schedule for the old All Saints Library beyond Mancunian Way."
+    detail: "The schedule records that All Saints was demolished beyond Mancunian Way. A disturbed-site note is clipped to the back, warning that something under the foundations did not settle."
+    tags: [document, canon]
+    links: [clue_intro_merger, clue_necronomicon_slip]
+    isHyperclue: false
+  - id: clue_catalogue_gap
+    title: "Catalogue Gap"
+    summary: "One Special Collections record was pulled during the migration and never re-entered."
+    detail: "The state-of-the-art catalogue migration left a deliberate gap where a restricted Special Collections entry should be."
+    tags: [document, anomaly]
+    links: [clue_intro_merger, clue_recipe_daemon_link]
+    isHyperclue: false
+  - id: clue_rota_anomaly
+    title: "Rota Anomaly"
+    summary: "The migration rota lists one name twice and nobody else."
+    detail: "The rota shows a single member of staff on the migration shift twice in succession, with the surrounding entries edited after clocking out."
+    tags: [document, anomaly]
+    links: [clue_culprit_motive]
+    isHyperclue: false
+  - id: clue_necronomicon_slip
+    title: "Necronomicon Slip"
+    summary: "A Special Collections slip for the Necronomicon copy pulled during migration."
+    detail: "The slip records that a copy and scan of the Necronomicon were pulled from Special Collections during the migration and never returned."
+    tags: [document, restricted]
+    links: [clue_demolition_manifest, clue_recipe_slip_link]
+    isHyperclue: false
+  - id: clue_stacks_whisper
+    title: "Stacks Whisper"
+    summary: "The shelves whisper call numbers that belong to the old All Saints site."
+    detail: "After closing, the Main Stacks repeat call numbers from the demolished All Saints Library. The whispers grow louder near the far end of the stacks."
+    tags: [observation, anomaly]
+    links: [clue_intro_merger]
+    isHyperclue: false
+  - id: clue_boss_warning
+    title: "Head Librarian's Warning"
+    summary: "The Head Librarian warns about a rogue process in Special Collections."
+    detail: "The Head Librarian admits a rogue daemon process is active in Forbidden Collections, calling itself Consierge64 and reading restricted material."
+    tags: [testimony, warning]
+    links: [clue_culprit_motive]
+    isHyperclue: false
+  - id: clue_culprit_motive
+    title: "Upgrade Cover"
+    summary: "The state-of-the-art upgrade gave someone cover for unauthorised access."
+    detail: "The migration was used to hide unauthorised access to restricted records under the banner of a state-of-the-art system upgrade."
+    tags: [motive, document]
+    links: [clue_rota_anomaly]
+    isHyperclue: false
+  - id: clue_recipe_daemon_link
+    title: "Daemon Migration Link"
+    summary: "The All Saints residue is feeding into DarkLib's catalogue daemon."
+    detail: "Combining the All Saints disturbance with the catalogue gap shows the residue flowing under Mancunian Way directly into the migrated catalogue daemon."
+    tags: [deduction, link]
+    links: []
+    isHyperclue: false
+  - id: clue_recipe_slip_link
+    title: "Necronomicon Return Link"
+    summary: "The demolition disturbed the site where the Necronomicon copy was held."
+    detail: "The demolition manifest and the Necronomicon slip together show the pulled copy was the anchor for the All Saints residue."
+    tags: [deduction, link]
+    links: []
+    isHyperclue: false
+
+recipes:
+  - id: recipe_daemon_link
+    inputs: [clue_intro_merger, clue_catalogue_gap]
+    output: clue_recipe_daemon_link
+  - id: recipe_slip_link
+    inputs: [clue_demolition_manifest, clue_necronomicon_slip]
+    output: clue_recipe_slip_link
+
+truth:
+  culpritRole: culprit
+  method: "exploited DarkLib's state-of-the-art catalogue migration to pull the Necronomicon copy and All Saints residue from beyond Mancunian Way into the General Stacks"
+  motive: "cover unauthorised access during the system upgrade"
+  requiredEvidence: [clue_catalogue_gap, clue_rota_anomaly, clue_necronomicon_slip]
+
+roleDialogue:
+  culprit:
+    greeting: "'State of the art,' they said. The catalogue migration was supposed to be seamless. Nothing about this shift has been seamless."
+    knowledge:
+      - id: culprit_alibi
+        kind: alibi
+        text: "I was on the migration rota all night. If the records are wrong, blame the upgrade, not me."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 1
+      - id: culprit_rota
+        kind: document
+        text: "The rota has my name twice and nobody else's. Someone edited the sheet after I clocked out."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 2
+        clueId: clue_rota_anomaly
+      - id: culprit_motive
+        kind: motive
+        text: "Unauthorised access during an upgrade gets buried if the upgrade looks like a success. That is all I am saying."
+        disclosure:
+          minTrust: 2
+          requiresClue: clue_rota_anomaly
+          notBeforeStage: 2
+        clueId: clue_culprit_motive
+    fallback:
+      unknown: "I don't know what you mean."
+      tooEarly: "Not yet. Come back when the stacks have given you something to ask about."
+      lowTrust: "We are not there yet. Show me you can read the room."
+  witness:
+    greeting: "Please keep your voice down. The shelves have started answering back."
+    knowledge:
+      - id: witness_whisper
+        kind: observation
+        text: "After closing, something under the floor began reciting call numbers. It came from the far end of the stacks."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 1
+        clueId: clue_stacks_whisper
+      - id: witness_manifest
+        kind: document
+        text: "The All Saints demolition schedule was attached to the migration file. The old site was supposed to be finished beyond Mancunian Way."
+        disclosure:
+          minTrust: 1
+          requiresClue: clue_intro_merger
+          notBeforeStage: 2
+        clueId: clue_demolition_manifest
+      - id: witness_trusted
+        kind: observation
+        text: "The staff who work late all say the same thing: the upgrade did not wake something new, it let something old in."
+        disclosure:
+          minTrust: 2
+          requiresClue: clue_intro_merger
+          notBeforeStage: 2
+    fallback:
+      unknown: "I only saw what the shelves showed me."
+      tooEarly: "You are asking before you have anything to compare it to."
+      lowTrust: "I don't share what I saw with someone who hasn't earned it."
+  rival:
+    greeting: "I would have filed this incident properly. You are improvising, and the building notices."
+    knowledge:
+      - id: rival_catalogue
+        kind: document
+        text: "The catalogue gap is not random. One Special Collections record was pulled during migration and never re-entered."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 2
+        clueId: clue_catalogue_gap
+      - id: rival_gap
+        kind: observation
+        text: "If you compare the old All Saints schedule with our catalogue, the missing record lines up with the demolition date."
+        disclosure:
+          minTrust: 2
+          requiresClue: clue_catalogue_gap
+          notBeforeStage: 2
+      - id: rival_rota
+        kind: document
+        text: "The rota anomaly is the sort of thing an internal review would catch immediately."
+        disclosure:
+          minTrust: 1
+          requiresClue: clue_catalogue_gap
+          notBeforeStage: 2
+        clueId: clue_rota_anomaly
+    fallback:
+      unknown: "That is outside my department."
+      tooEarly: "You do not have the paperwork for that question yet."
+      lowTrust: "I do not discuss active cases with probationers."
+  redHerring:
+    greeting: "It wasn't me. I was defragmenting the card catalogue. That is a normal thing to do."
+    knowledge:
+      - id: redherring_card
+        kind: alibi
+        text: "The new starter cards were printed before the migration. Consierge64 insists that is 'state of the art'."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 1
+      - id: redherring_whisper
+        kind: observation
+        text: "I heard the stacks whisper about a copy that does not belong in General Stacks."
+        disclosure:
+          minTrust: 1
+          requiresClue: clue_library_card
+          notBeforeStage: 2
+        clueId: clue_stacks_whisper
+      - id: redherring_slip
+        kind: observation
+        text: "A Special Collections slip went missing around the same time. I assumed someone had filed it."
+        disclosure:
+          minTrust: 1
+          requiresClue: clue_rota_anomaly
+          notBeforeStage: 2
+    fallback:
+      unknown: "I was busy defragmenting."
+      tooEarly: "That is a later-stacks question."
+      lowTrust: "Ask me again when you trust me more than the terminal."
+  boss:
+    greeting: "Welcome to DarkLib, the state-of-the-art library for a state-of-the-art age. Do not touch the catalogue migration. Do not ask why the shelves breathe."
+    knowledge:
+      - id: boss_warning
+        kind: warning
+        text: "There is a rogue process in Special Collections. It is calling itself Consierge64 and it is reading things it should not."
+        disclosure:
+          minTrust: 1
+          requiresClue: null
+          notBeforeStage: 2
+        clueId: clue_boss_warning
+      - id: boss_culprit_motive
+        kind: motive
+        text: "The upgrade gives someone cover for unauthorised access. That is the trouble with state-of-the-art systems: they make old crimes look like features."
+        disclosure:
+          minTrust: 1
+          requiresClue: clue_rota_anomaly
+          notBeforeStage: 2
+        clueId: clue_culprit_motive
+      - id: boss_finale
+        kind: finale
+        text: "All Saints was demolished beyond Mancunian Way, but its residue never left. It flows under the Way and into our Daemons. The Necronomicon copy is the fusion point."
+        disclosure:
+          minTrust: 2
+          requiresClue: clue_necronomicon_slip
+          notBeforeStage: 4
+    fallback:
+      unknown: "That is not a matter for the Head Librarian."
+      tooEarly: "Return when you have a real incident to report."
+      lowTrust: "I do not answer to probationers without evidence."

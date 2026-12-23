@@ -1,8 +1,10 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import EventBus from '../src/engine/events/EventBus.js';
 import GameState from '../src/engine/state/GameState.js';
 import Consierge64 from '../src/engine/ui/Consierge64.js';
+import EpisodeRuntime from '../src/engine/episode/EpisodeRuntime.js';
 import { FACULTY_IDS, FACULTIES } from '../src/engine/mystery/Faculties.js';
+import { SHUFFLABLE_ROLES } from '../src/engine/mystery/Roles.js';
 
 describe('Consierge64', () => {
   let consierge;
@@ -251,7 +253,7 @@ describe('Consierge64', () => {
     expect(document.querySelector('.c64-combine-message').textContent).toBe('NO ACTIVE CASE');
   });
 
-  it('case board and accuse render active case placeholders', () => {
+  it('case board and accuse render active case forms', () => {
     const { gameState } = setup();
     gameState.setCaseState({
       caseId: 'case-001',
@@ -270,8 +272,8 @@ describe('Consierge64', () => {
     key('5');
     const accuse = document.querySelector('.c64-content');
     expect(accuse.textContent).toContain('SUBMIT ACCUSATION');
-    expect(accuse.querySelector('button[disabled]')).not.toBeNull();
-    expect(accuse.querySelectorAll('select[disabled]').length).toBeGreaterThanOrEqual(2);
+    expect(accuse.querySelector('button[disabled]')).toBeNull();
+    expect(accuse.querySelectorAll('.c64-accuse-suspect option').length).toBeGreaterThanOrEqual(1);
   });
 
   it('movement keys are blocked while open', () => {
@@ -331,5 +333,101 @@ describe('Consierge64', () => {
     expect(document.querySelector('.c64-overlay')).toBeNull();
     key('`');
     expect(consierge.isOpen()).toBe(false);
+  });
+
+  describe('with episode runtime', () => {
+    let runtime;
+
+    function setupRuntime(seed = 17) {
+      const eventBus = new EventBus();
+      const gameState = new GameState(eventBus);
+      runtime = new EpisodeRuntime(eventBus, gameState);
+      runtime.init({ seed });
+      consierge = new Consierge64(eventBus, gameState, runtime);
+      return { eventBus, gameState };
+    }
+
+    afterEach(() => {
+      runtime = null;
+    });
+
+    it('case board shows case title, stage, suspects and hypotheses', () => {
+      const { gameState } = setupRuntime();
+      runtime.tryCombine('clue_intro_merger', 'clue_catalogue_gap');
+      gameState.addHypothesis({
+        title: 'DEDUCTION: Daemon Migration Link',
+        summary: 'Residue feeds the catalogue daemon.',
+      });
+      consierge.mount();
+      consierge.open();
+      key('4');
+
+      const board = document.querySelector('.c64-content').textContent;
+      expect(board).toContain('DARKLIB: STATE OF THE ART');
+      expect(board).toContain('STAGE: 0');
+      expect(board).toContain('DEDUCTION: Daemon Migration Link');
+      expect(board).toContain('Residue feeds the catalogue daemon.');
+      for (const role of SHUFFLABLE_ROLES) {
+        expect(board).toContain(runtime.getCastName(role));
+        expect(board).toContain(role);
+      }
+    });
+
+    it('accuse form is enabled, lists shuffled suspects and evidence, and submits', () => {
+      const { eventBus } = setupRuntime();
+      const ended = vi.fn();
+      eventBus.on('endingReached', ended);
+      for (const clueId of runtime.getTruth().requiredEvidence) {
+        runtime.discoverClue(clueId);
+      }
+      consierge.mount();
+      consierge.open();
+      key('5');
+
+      const form = document.querySelector('.c64-accuse-form');
+      expect(form).not.toBeNull();
+      expect(form.querySelector('button[disabled]')).toBeNull();
+      const suspectSelect = form.querySelector('.c64-accuse-suspect');
+      expect(suspectSelect).not.toBeNull();
+      expect(suspectSelect.options).toHaveLength(SHUFFLABLE_ROLES.length);
+      for (const role of SHUFFLABLE_ROLES) {
+        expect(suspectSelect.textContent).toContain(runtime.getCastName(role));
+      }
+      expect(form.querySelectorAll('input[name="c64-evidence"]')).toHaveLength(3);
+
+      suspectSelect.value = 'culprit';
+      form
+        .querySelectorAll('input[name="c64-evidence"]')
+        .forEach((checkbox) => {
+          checkbox.checked = true;
+        });
+      form.dispatchEvent(
+        new window.Event('submit', { bubbles: true, cancelable: true })
+      );
+
+      expect(ended).toHaveBeenCalledWith({ kind: 'good' });
+      expect(consierge.isOpen()).toBe(false);
+    });
+
+    it('links combine uses runtime.tryCombine and re-renders on success', () => {
+      const { gameState } = setupRuntime();
+      runtime.discoverClue('clue_intro_merger');
+      runtime.discoverClue('clue_catalogue_gap');
+      consierge.mount();
+      consierge.open();
+      key('3');
+
+      const selectA = document.querySelector('[data-select="a"]');
+      const selectB = document.querySelector('[data-select="b"]');
+      selectA.value = 'clue_intro_merger';
+      selectB.value = 'clue_catalogue_gap';
+      document.querySelector('.c64-combine-btn').click();
+
+      expect(consierge.combineMessage).toContain('Daemon Migration Link');
+      expect(gameState.hasClue('clue_recipe_daemon_link')).toBe(true);
+      expect(
+        document.querySelector('.c64-content').textContent
+      ).toContain('clue_recipe_daemon_link');
+    });
   });
 });

@@ -23,6 +23,8 @@ import {
 } from '../map/CameraRig.js';
 import PlayerController from '../player/PlayerController.js';
 import InteractAffordanceSystem from '../interact/InteractAffordanceSystem.js';
+import { createNpcStandin } from '../episode/NpcStandin.js';
+import { SHUFFLABLE_ROLES } from '../mystery/Roles.js';
 
 // Fixed interior orthographic 3/4 camera: same elevation band as the exterior
 // 32° set camera, with a small -18° yaw so the east-wall exit door reads.
@@ -99,6 +101,23 @@ const STACKS_LIGHT_POSITIONS = [
   { dx: 0, dz: 5 }
 ];
 
+// Episode actor placements relative to the stacks room centre (0, -15).
+const STACKS_NPC_POSITIONS = {
+  culprit: { dx: -3.2, dz: 3 },
+  witness: { dx: 3.2, dz: 1 },
+  rival: { dx: -3.2, dz: -3 },
+  redHerring: { dx: 3.2, dz: -4 },
+  boss: { dx: 0, dz: -8 }
+};
+const STACKS_NPC_RADIUS = 0.4;
+const FINALE_CABINET = {
+  dx: -6,
+  dz: -7,
+  halfW: 0.8,
+  halfD: 0.35,
+  rotation: 0
+};
+
 /**
  * InteriorScene renders the DarkLib library interior as a cutaway
  * institutional set: procedural carpet/wall/ceiling-texture shell, toon
@@ -141,6 +160,8 @@ export default class InteriorScene {
     this.flickerLights = [];
     /** @type {number} */
     this._flickerTime = 0;
+    /** @type {number} */
+    this._actorToken = 0;
 
     this._onPortalEntered = this._onPortalEntered.bind(this);
   }
@@ -380,6 +401,7 @@ export default class InteriorScene {
       this._addLighting(room, ENTRANCE_LIGHT_POSITIONS);
     } else if (room.id === 'stacks') {
       this._addBookshelves(room);
+      this._addFinaleCabinet(room);
       this._addLighting(room, STACKS_LIGHT_POSITIONS);
     }
   }
@@ -578,10 +600,94 @@ export default class InteriorScene {
     terminal.rotation.y = ENTRANCE_TERMINAL.rotation;
     this._markDescendants(terminal, {
       isTerminal: true,
-      puzzleId: 'library-card-catalogue'
+      puzzleId: 'library-card-catalogue',
+      isEpisodeTerminal: true,
+      episodeTerminalKind: 'tutorial'
     });
     this.roomRoot.add(terminal);
     this.interactables.push(terminal);
+  }
+
+  /**
+   * Adds the restricted finale cabinet in the stacks far end.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @returns {void}
+   */
+  _addFinaleCabinet(room) {
+    const cabinet = this._createProp('cardCatalogue', 'FinaleCabinet');
+    cabinet.position.set(
+      room.x + FINALE_CABINET.dx,
+      0,
+      room.z + FINALE_CABINET.dz
+    );
+    cabinet.rotation.y = FINALE_CABINET.rotation;
+    this._markDescendants(cabinet, {
+      isFinale: true,
+      isEpisodeTerminal: true,
+      episodeTerminalKind: 'finale'
+    });
+    this.roomRoot.add(cabinet);
+    this.interactables.push(cabinet);
+  }
+
+  /**
+   * Asynchronously creates and adds NPC stand-ins for the stacks room from
+   * the hydrated GameState case NPCs.
+   * @param {{id:string,x:number,z:number,w:number,d:number}} room
+   * @param {number} token
+   * @returns {Promise<void>}
+   */
+  async _populateNpcs(room, token) {
+    if (!this.gameState) return;
+    const npcs = this.gameState.getCaseState().npcs || {};
+    const roles = [...SHUFFLABLE_ROLES, 'boss'];
+    const created = [];
+    try {
+      for (const role of roles) {
+        const npc = npcs[role];
+        const pos = STACKS_NPC_POSITIONS[role];
+        if (!npc || !npc.castId || !pos) continue;
+        const group = await createNpcStandin({
+          castId: npc.castId,
+          role,
+          eventBus: this.eventBus,
+          gameState: this.gameState
+        });
+        const worldX = room.x + pos.dx;
+        const worldZ = room.z + pos.dz;
+        group.position.set(worldX, 0, worldZ);
+        group.rotation.y = Math.atan2(room.x - worldX, room.z - worldZ);
+        created.push(group);
+      }
+    } catch (error) {
+      console.warn('InteriorScene: failed to create NPC stand-ins', error);
+      for (const group of created) {
+        this._disposeObject(group);
+      }
+      return;
+    }
+
+    if (token !== this._actorToken || this.currentRoomId !== room.id) {
+      for (const group of created) {
+        this._disposeObject(group);
+      }
+      return;
+    }
+
+    for (const group of created) {
+      if (!this.roomRoot) continue;
+      this.roomRoot.add(group);
+      this.interactables.push(group);
+    }
+    if (this.playerController) {
+      this.playerController.setInteractables(this.interactables);
+    }
+    if (this.affordances) {
+      this.affordances.setInteractables([
+        ...this.doorMeshes,
+        ...this.interactables
+      ]);
+    }
   }
 
   /**
@@ -672,6 +778,8 @@ export default class InteriorScene {
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room) return;
 
+    this._actorToken += 1;
+    const actorToken = this._actorToken;
     if (this.affordances) {
       this.affordances.setInteractables([]);
     }
@@ -704,6 +812,10 @@ export default class InteriorScene {
         ...this.doorMeshes,
         ...this.interactables
       ]);
+    }
+
+    if (room.id === 'stacks') {
+      this._populateNpcs(room, actorToken);
     }
 
     this.gameState.setCurrentNodeId(roomId);
@@ -769,6 +881,21 @@ export default class InteriorScene {
           shelf.rotation
         ));
       }
+      colliders.push(this._boxCollider(
+        room.x + FINALE_CABINET.dx,
+        room.z + FINALE_CABINET.dz,
+        FINALE_CABINET.halfW,
+        FINALE_CABINET.halfD,
+        FINALE_CABINET.rotation
+      ));
+      for (const pos of Object.values(STACKS_NPC_POSITIONS)) {
+        colliders.push({
+          type: 'circle',
+          x: room.x + pos.dx,
+          z: room.z + pos.dz,
+          r: STACKS_NPC_RADIUS
+        });
+      }
     }
     return colliders;
   }
@@ -833,7 +960,7 @@ export default class InteriorScene {
     const textures = new Set();
 
     object.traverse((child) => {
-      if (!child.isMesh) return;
+      if (!child.isMesh && !child.isSprite) return;
       if (child.geometry) geometries.add(child.geometry);
       const childMaterials = Array.isArray(child.material)
         ? child.material
@@ -859,6 +986,7 @@ export default class InteriorScene {
    * @returns {void}
    */
   dispose() {
+    this._actorToken += 1;
     this.eventBus.off('portalEntered', this._onPortalEntered);
     if (this.affordances) {
       this.affordances.dispose();

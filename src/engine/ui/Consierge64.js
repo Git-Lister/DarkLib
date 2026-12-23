@@ -6,6 +6,7 @@
  */
 import { FACULTY_IDS, FACULTIES } from '../mystery/Faculties.js';
 import { getDaemonBias, biasLine } from '../mystery/DaemonBias.js';
+import { ROLES, SHUFFLABLE_ROLES } from '../mystery/Roles.js';
 
 const TABS = [
   { id: 'archive', label: 'ARCHIVE' },
@@ -285,12 +286,14 @@ export class Consierge64 {
    * @param {import('../events/EventBus.js').default} eventBus
    * @param {import('../state/GameState.js').default} gameState
    */
-  constructor(eventBus, gameState) {
+  constructor(eventBus, gameState, runtime = null) {
     this.eventBus = eventBus;
     this.gameState = gameState;
+    this.runtime = runtime;
     this.activeTab = 'archive';
     this.selectedClueId = null;
     this.combineMessage = '';
+    this.accuseMessage = '';
     this.overlay = null;
     this.hudButton = null;
     this.mounted = false;
@@ -340,6 +343,13 @@ export class Consierge64 {
     this.mounted = false;
   }
 
+  setRuntime(runtime) {
+    this.runtime = runtime;
+    if (this.isOpen()) {
+      this._render();
+    }
+  }
+
   open() {
     if (this.isOpen()) return;
     const overlay = document.createElement('div');
@@ -377,6 +387,9 @@ export class Consierge64 {
     }
     if (!this.gameState.getCaseState().caseId) {
       return { success: false, message: 'NO ACTIVE CASE' };
+    }
+    if (this.runtime && typeof this.runtime.tryCombine === 'function') {
+      return this.runtime.tryCombine(clueIdA, clueIdB);
     }
     return { success: false, message: 'RECIPE SYSTEM NOT YET ACTIVE' };
   }
@@ -613,6 +626,19 @@ export class Consierge64 {
     `;
   }
 
+  _caseTitle() {
+    if (this.runtime && typeof this.runtime.getInstance === 'function') {
+      const instance = this.runtime.getInstance();
+      if (instance && instance.def && instance.def.title) {
+        return instance.def.title;
+      }
+      if (instance && instance.episodeId) {
+        return instance.episodeId;
+      }
+    }
+    return this.gameState.getCaseState().caseId;
+  }
+
   _renderCaseBoard() {
     const caseState = this.gameState.getCaseState();
     if (caseState.caseId === null || caseState.caseId === undefined) {
@@ -631,21 +657,41 @@ export class Consierge64 {
             .join('')}</div>`
         : '<div class="c64-empty">NO HYPOTHESES RECORDED</div>';
 
-    const npcs = caseState.npcs || {};
-    const npcEntries = Array.isArray(npcs)
-      ? npcs.map((npc, index) => [npc.id || String(index), npc])
-      : Object.entries(npcs);
-    const suspectsHtml =
-      npcEntries.length > 0
-        ? `<div class="c64-list">${npcEntries
-            .map(([id, npc]) => {
-              const name = npc && npc.name ? npc.name : id;
-              return `<div class="c64-list-item">${escapeHtml(name)} <span class="c64-tag">[${escapeHtml(id)}]</span></div>`;
-            })
-            .join('')}</div>`
-        : '<div class="c64-empty">NO SUSPECTS RECORDED</div>';
+    let suspectsHtml;
+    if (this.runtime && typeof this.runtime.getRoleCast === 'function') {
+      const rows = SHUFFLABLE_ROLES.map((role) => {
+        const castId = this.runtime.getRoleCast(role);
+        const castName =
+          (typeof this.runtime.getCastName === 'function' &&
+            this.runtime.getCastName(role)) ||
+          castId ||
+          role;
+        const roleLabel = ROLES[role] ? ROLES[role].label : role;
+        return `<div class="c64-list-item">${escapeHtml(castName)} <span class="c64-tag">[${escapeHtml(role)}]</span><span class="c64-tag">${escapeHtml(roleLabel)}</span></div>`;
+      });
+      suspectsHtml = `<div class="c64-list">${rows.join('')}</div>`;
+    } else {
+      const npcs = caseState.npcs || {};
+      const npcEntries = Array.isArray(npcs)
+        ? npcs.map((npc, index) => [npc.id || String(index), npc])
+        : Object.entries(npcs);
+      suspectsHtml =
+        npcEntries.length > 0
+          ? `<div class="c64-list">${npcEntries
+              .map(([id, npc]) => {
+                const name = npc && npc.name ? npc.name : id;
+                return `<div class="c64-list-item">${escapeHtml(name)} <span class="c64-tag">[${escapeHtml(id)}]</span></div>`;
+              })
+              .join('')}</div>`
+          : '<div class="c64-empty">NO SUSPECTS RECORDED</div>';
+    }
 
     return `
+      <div class="c64-section">
+        <div class="c64-section-title">CASE</div>
+        <div class="c64-case-title">${escapeHtml(this._caseTitle())}</div>
+        <div class="c64-case-stage">STAGE: ${escapeHtml(caseState.stage ?? 0)}</div>
+      </div>
       <div class="c64-section">
         <div class="c64-section-title">HYPOTHESES</div>
         ${hypothesesHtml}
@@ -663,31 +709,45 @@ export class Consierge64 {
       return '<div class="c64-empty">NO ACTIVE CASE — CANNOT ACCUSE</div>';
     }
 
-    const npcs = caseState.npcs || {};
-    const npcEntries = Array.isArray(npcs)
-      ? npcs.map((npc, index) => [npc.id || String(index), npc])
-      : Object.entries(npcs);
-    const suspectOptions = npcEntries
-      .map(([id, npc]) => {
-        const name = npc && npc.name ? npc.name : id;
-        return `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`;
-      })
-      .join('');
+    let suspectOptions;
+    if (this.runtime && typeof this.runtime.getRoleCast === 'function') {
+      suspectOptions = SHUFFLABLE_ROLES.map((role) => {
+        const castId = this.runtime.getRoleCast(role);
+        const castName =
+          (typeof this.runtime.getCastName === 'function' &&
+            this.runtime.getCastName(role)) ||
+          castId ||
+          role;
+        const roleLabel = ROLES[role] ? ROLES[role].label : role;
+        return `<option value="${escapeHtml(role)}">${escapeHtml(castName)} — ${escapeHtml(roleLabel)}</option>`;
+      }).join('');
+    } else {
+      const npcs = caseState.npcs || {};
+      const npcEntries = Array.isArray(npcs)
+        ? npcs.map((npc, index) => [npc.id || String(index), npc])
+        : Object.entries(npcs);
+      suspectOptions = npcEntries
+        .map(([id, npc]) => {
+          const name = npc && npc.name ? npc.name : id;
+          return `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`;
+        })
+        .join('');
+    }
     const clues = this.gameState.getClues();
     const evidenceHtml = clues
       .map(
         (clue) =>
-          `<label><input type="checkbox" disabled value="${escapeHtml(clue.id)}"> ${escapeHtml(clueLabel(clue))}</label>`
+          `<label><input type="checkbox" name="c64-evidence" value="${escapeHtml(clue.id)}"> ${escapeHtml(clueLabel(clue))}</label>`
       )
       .join('');
 
     return `
       <form class="c64-accuse-form">
-        <label>SUSPECT <select disabled>${suspectOptions || '<option>NO SUSPECTS</option>'}</select></label>
-        <label>METHOD <select disabled><option>SELECT METHOD</option></select></label>
+        <label>SUSPECT <select class="c64-accuse-suspect" name="suspect">${suspectOptions || '<option value="">NO SUSPECTS</option>'}</select></label>
         <div class="c64-section-title">EVIDENCE</div>
         ${evidenceHtml || '<div class="c64-empty">NO EVIDENCE RECORDED</div>'}
-        <button type="button" class="c64-btn" disabled>SUBMIT ACCUSATION</button>
+        <button type="submit" class="c64-btn c64-accuse-submit">SUBMIT ACCUSATION</button>
+        <div class="c64-combine-message c64-accuse-message">${escapeHtml(this.accuseMessage)}</div>
       </form>
     `;
   }
@@ -779,10 +839,42 @@ export class Consierge64 {
         const selectB = overlay.querySelector('[data-select="b"]');
         const result = this.combineClues(selectA ? selectA.value : '', selectB ? selectB.value : '');
         this.combineMessage = result.message;
+        if (result.success) {
+          this._render();
+          return;
+        }
         const messageEl = overlay.querySelector('.c64-combine-message');
         if (messageEl) {
           messageEl.textContent = result.message;
         }
+      });
+    }
+
+    const accuseForm = overlay.querySelector('.c64-accuse-form');
+    if (accuseForm) {
+      accuseForm.addEventListener('submit', (event) => {
+        if (event.preventDefault) event.preventDefault();
+        const suspectSelect = overlay.querySelector('.c64-accuse-suspect');
+        const suspectRole = suspectSelect ? suspectSelect.value : '';
+        const evidenceIds = Array.from(
+          overlay.querySelectorAll('input[name="c64-evidence"]:checked')
+        ).map((input) => input.value);
+        if (
+          this.runtime &&
+          typeof this.runtime.submitAccusation === 'function'
+        ) {
+          const result = this.runtime.submitAccusation({
+            suspectRole,
+            evidenceIds,
+          });
+          if (result) {
+            this.accuseMessage = '';
+            this.close();
+          }
+          return;
+        }
+        this.accuseMessage = 'NO ACTIVE CASE RUNTIME';
+        this._render();
       });
     }
   }

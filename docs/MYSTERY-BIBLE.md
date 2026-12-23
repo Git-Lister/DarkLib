@@ -3,9 +3,16 @@
 Status: binding for Tranche 7+. Extends `ARCHITECTURE.md` and `AESTHETIC-SPEC.md`.
 
 ## Premise
-The player is a new starter Compliance Officer at DarkLib. The library sits on the old All Saints graveyard; an ancient power has leaked into the building and turned staff and students into caricatured versions of themselves, splitting into turf gangs (The Warriors logic). Each gang is tied to a library area and a Faculty — both a university faculty and a mental faculty. “Faculty of…” signs are a recurring joke.
+The player is a new starter Compliance Officer at DarkLib. DarkLib is the current library, housed in the former John Dalton West building with janky “state of the art” systems. The old All Saints Library was demolished beyond Mancunian Way; restless spirits flood under the Way into DarkLib and try to merge with its new systems and Daemons, turning staff and students into caricatured versions of themselves and splitting into turf gangs (The Warriors logic). Each gang is tied to a library area and a Faculty — both a university faculty and a mental faculty. “Faculty of…” signs are a recurring joke.
 
 Daemons are literal: computer daemons and possessed caricatures. Consierge64 is the 1980s terminal daemon / personal assistant.
+
+## Canon / Map note
+- **DarkLib** is the current library, in the former **John Dalton West** building. It is not All Saints. Visible signage stays **DARKLIB**.
+- **All Saints Library** is the old site beyond **Mancunian Way**; it was demolished. All Saints is the OLD site, never the current building.
+- Restless spirits from All Saints flood **under Mancunian Way** into DarkLib and attempt to merge with DarkLib’s new systems/Daemons.
+- Map reference: **Oxford Road**, **Mancunian Way A57(M)**, **Chester Street**, and **All Saints Park / old site behind the Way**.
+- Opening/tutorial redesign is deferred to Tranche 7.4.1; Tranche 7.4 uses the existing entrance/stacks rooms and the simple tutorial flow (new starter library card + All Saints → DarkLib plot introduction).
 
 No source-cast names are used. Role stand-ins only.
 

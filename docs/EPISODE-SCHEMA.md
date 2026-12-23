@@ -63,6 +63,23 @@ truth:                         # required
   method: string               # required, non-empty
   motive: string               # required, non-empty
   requiredEvidence: [clueId]   # required, non-empty, existing clue ids
+
+roleDialogue:                  # optional; keyed by role, never by cast
+  <roleId>:                    # player, boss, rival, witness, culprit, redHerring
+    greeting: string           # required, non-empty
+    knowledge:                 # required array of knowledge entries
+      - id: string             # required, unique within the role's knowledge
+        kind: string           # required, non-empty
+        text: string           # required, non-empty
+        disclosure:            # required
+          minTrust: integer >= 0
+          requiresClue: clueId | null   # if set, must exist in clues
+          notBeforeStage: integer >= 0
+        clueId: clueId         # optional; if set, must exist in clues
+    fallback:                  # required
+      unknown: string          # required, non-empty
+      tooEarly: string         # required, non-empty
+      lowTrust: string         # required, non-empty
 ```
 
 ## Enum values
@@ -90,9 +107,17 @@ truth:                         # required
   and must not also be `isBoss` or `isFinale`.
 - All non-`shufflePool` zones require a valid `fixedFaculty` (including boss
   and finale zones).
-- Every referenced clue id in `links`, `recipes`, `truth.requiredEvidence` and
-  encounter `clueOutput` must exist in `clues`.
-- Ids are unique within clues, recipes, zones and encounters.
+- Every referenced clue id in `links`, `recipes`, `truth.requiredEvidence`,
+  encounter `clueOutput`, `roleDialogue.*.knowledge[].clueId` and
+  `roleDialogue.*.knowledge[].disclosure.requiresClue` must exist in `clues`.
+- Optional `roleDialogue` is keyed by valid role ids (including `boss`), never
+  by cast ids. Each role entry requires a non-empty `greeting`, a `knowledge`
+  array of entries with unique non-empty `id`, non-empty `kind` and `text`, a
+  valid `disclosure` (`minTrust` integer >= 0, `requiresClue` null or an
+  existing clue id, `notBeforeStage` integer >= 0), optional valid `clueId`,
+  and a `fallback` with non-empty `unknown`, `tooEarly` and `lowTrust` strings.
+- Ids are unique within clues, recipes, zones, encounters and each role's
+  dialogue knowledge.
 
 ## Shuffle output contract
 
