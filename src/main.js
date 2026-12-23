@@ -5,11 +5,15 @@ import TypewriterIntro from './engine/ui/TypewriterIntro.js';
 import PuzzleRuntime from './engine/puzzle-runtime/PuzzleRuntime.js';
 import LivesOverlay from './engine/ui/LivesOverlay.js';
 import GameOverOverlay from './engine/ui/GameOverOverlay.js';
+import Consierge64 from './engine/ui/Consierge64.js';
 import RemoteReporter from './reports/RemoteReporter.js';
 import { intro } from './campaigns/darkplace/narrative/intro.js';
 
 const eventBus = new EventBus();
 const gameState = new GameState(eventBus);
+
+const consierge = new Consierge64(eventBus, gameState);
+consierge.mount();
 
 // Forward game events to the local reporting endpoint.
 const reporter = new RemoteReporter();

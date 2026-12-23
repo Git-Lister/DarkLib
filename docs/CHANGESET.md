@@ -1995,3 +1995,71 @@ Result: PASS — zero lint errors.
    Duration  1.36s (transform 359ms, setup 0ms, collect 1.02s, tests 280ms, environment 9.51s, prepare 2.03s)
 ```
 Result: PASS — all 120 tests pass across 15 test files (95 existing tests + 25 new tests: 4 Faculties, 12 CaseValidator, 6 GameStateMystery, 3 MysteryProviders).
+
+# CHANGESET — Tranche 7.1
+
+## Summary
+Implemented the deterministic Consierge64 Archive terminal overlay on `document.body`: HUD button, full-screen green-screen CRT window, six tabs (Archive, Items, Links, Case Board, Accuse, Status), keyboard handling with capture-phase movement blocking, EventBus subscriptions, and the `combineClues` placeholder contract. Wired into `src/main.js`. No network, LLM, recipe firing, chat input, Method Drift, authored case, assets, or dev-server visual run.
+
+## Files Created
+- `docs/tranches/Tranche-7.1.md`
+- `src/engine/ui/Consierge64.js`
+- `test/Consierge64.test.js`
+
+## Files Modified
+- `src/main.js`
+- `docs/CHANGESET.md`
+
+## Assumptions
+- Visible terminal text uses the Tranche-7.1 spec spelling "CONSIRGE64" for the HUD button, header, and status mode label, while the class/file remain `Consierge64`.
+- The LINKS combine panel renders when clues exist; with no clues the tab shows the required "NO CLUES RECORDED" empty state.
+- `combineClues` follows the spec order: missing/equal ids, then missing clues, then missing case, then the 7.3 placeholder message.
+- Case Board suspect rendering supports both the `npcs` object map and array forms defensively.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/RemoteReporter.test.js (7 tests) 8ms
+ ✓ test/GameStateMystery.test.js (6 tests) 9ms
+ ✓ test/Movement.test.js (10 tests) 9ms
+ ✓ test/GlbContract.test.js (29 tests) 29ms
+ ✓ test/CaseValidator.test.js (12 tests) 13ms
+ ✓ test/RoomData.test.js (4 tests) 3ms
+ ✓ test/MapData.test.js (7 tests) 7ms
+ ✓ test/GameState.test.js (6 tests) 9ms
+ ✓ test/Faculties.test.js (4 tests) 9ms
+ ✓ test/Outline.test.js (6 tests) 13ms
+ ✓ test/MysteryProviders.test.js (3 tests) 7ms
+ ✓ test/EventBus.test.js (3 tests) 6ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 24ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 50ms
+ ✓ test/CameraRig.test.js (3 tests) 8ms
+ ✓ test/Consierge64.test.js (25 tests) 217ms
+
+ Test Files  16 passed (16)
+      Tests  145 passed (145)
+   Start at  10:12:45
+   Duration  1.30s (transform 407ms, setup 0ms, collect 1.20s, tests 419ms, environment 9.08s, prepare 1.92s)
+```
+Result: PASS — all 145 tests pass across 16 test files (120 existing tests + 25 new Consierge64 tests). No existing test files required adjustment for body DOM pollution.
