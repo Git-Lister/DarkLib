@@ -2325,3 +2325,93 @@ Result: PASS — zero lint errors.
    Duration  2.19s (transform 657ms, setup 0ms, collect 1.97s, tests 973ms, environment 18.23s, prepare 3.70s)
 ```
 Result: PASS — all 219 tests pass across 29 test files (177 existing tests + 42 new tests: 4 Cast, 4 Roles, 8 ShuffleEngine, 15 EpisodeValidator, 3 EpisodeLoader, 5 DialogueSlots, 3 EncounterRegistry).
+
+# CHANGESET — Tranche 7.3.1
+
+## Summary
+Hotfix for the PuzzleModal soft-lock and added a subtle interactable affordance system. `PuzzleModal` now has an `X` close button, `ESC` key handling and a `[ESC] CLOSE` footer hint; closing releases input focus and never emits `puzzleFailed` or decrements lives. `PuzzleRuntime` exposes `closePuzzle()`, clears wrong counts/current puzzle id on close and guards against immediate re-open with a 250ms cooldown. Added pure `InteractAffordance` helpers (`computeAffordanceState`, thresholds, `resolveInteractable`) and `InteractAffordanceSystem` (hover raycast, subtle emissive highlight, bobbing octahedron marker with raycast disabled, pointer cursor, disposal). Wired into `InteriorScene`; `PlayerController` now uses ancestor-climbing `resolveInteractable` in its interior raycast. No episode content, LLM/network, assets, or UI redesign.
+
+## Files Created
+- `docs/tranches/Tranche-7.3.1.md`
+- `src/engine/interact/InteractAffordance.js`
+- `src/engine/interact/InteractAffordanceSystem.js`
+- `test/PuzzleModalClose.test.js`
+- `test/InteractAffordance.test.js`
+
+## Files Modified
+- `src/engine/ui/PuzzleModal.js`
+- `src/engine/puzzle-runtime/PuzzleRuntime.js`
+- `src/engine/player/PlayerController.js`
+- `src/engine/interior/InteriorScene.js`
+- `docs/CHANGESET.md`
+
+## Assumptions
+- The close button is appended after the submit button in DOM order so existing modal tests selecting the first `button` continue to target Submit; its top-right placement is achieved with absolute positioning inside the existing relative panel.
+- `PuzzleModal.close(reason, notify)` internal/replace closes do not notify `onClose`; correct-answer closes pass reason `'solved'` (no cooldown), dismiss closes (ESC, `X`, `closePuzzle`, direct `modal.close()`) pass `'dismiss'` and start the 250ms `PuzzleRuntime` re-open guard.
+- `computeAffordanceState` uses `NEAR_DISTANCE = 2.4` and `FAR_DISTANCE = 3.2`; marker opacity is `0.55` hovered, `0.35` near, linearly fades to `0` at `FAR_DISTANCE`. Highlight intensity is `0.18` hovered and `0.08` near, `0` far. `markerVisible` is true while hovered or inside the fade range (`distance < FAR_DISTANCE`), so the near-to-far fade is actually visible.
+- The affordance system is wired into `InteriorScene` only (doors + interactables per room); `MapScene` was left untouched as allowed by the spec, so exterior node buildings have no affordance marker yet.
+- `InteractAffordanceSystem` installs its own `pointermove`/`pointerleave`/`touchmove` listeners on the renderer canvas, filters outline meshes and affordance markers out of raycasts, maps descendant hits to registered interactable roots via ancestor climb, and disables/clears its cursor and marker when `PlayerController` is inactive.
+- The marker is a small `OctahedronGeometry(0.09)` with a dim amber-green basic transparent material, `raycast = () => {}`, `userData.isAffordanceMarker = true`, and is disposed/removed in `InteractAffordanceSystem.dispose()` from `InteriorScene.dispose()`.
+- Highlighting stores original material `emissive`/`emissiveIntensity`, skips outlines, and adds dim amber `0x3a2f10` scaled by highlight intensity; originals are restored when the active target changes or the system disables/disposes.
+
+## Deviations from ARCHITECTURE.md / AESTHETIC-SPEC.md
+None.
+
+## Questions / Uncertainties
+None.
+
+## Testing Notes
+`npm run lint` — verbatim output:
+```
+
+> darklib@0.0.1 lint
+> eslint .
+```
+Result: PASS — zero lint errors.
+
+`npm run test` — verbatim output:
+```
+
+> darklib@0.0.1 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/ghaigh/github/DarkLib
+
+ ✓ test/Movement.test.js (10 tests) 16ms
+ ✓ test/CaseValidator.test.js (12 tests) 18ms
+ ✓ test/InteractAffordance.test.js (9 tests) 9ms
+ ✓ test/GameStateProgression.test.js (5 tests) 22ms
+ ✓ test/GlbContract.test.js (29 tests) 43ms
+ ✓ test/GameStateMystery.test.js (6 tests) 20ms
+ ✓ test/EpisodeValidator.test.js (15 tests) 33ms
+ ✓ test/ShuffleEngine.test.js (8 tests) 46ms
+ ✓ test/PuzzleWarnings.test.js (8 tests) 171ms
+ ✓ test/Outline.test.js (6 tests) 24ms
+ ✓ test/MysteryProviders.test.js (4 tests) 9ms
+ ✓ test/GameState.test.js (6 tests) 23ms
+ ✓ test/Dialectic.test.js (6 tests) 23ms
+ ✓ test/AestheticMaterials.test.js (16 tests) 32ms
+ ✓ test/MethodDrift.test.js (5 tests) 18ms
+ ✓ test/CameraRig.test.js (3 tests) 10ms
+ ✓ test/Consierge64.test.js (27 tests) 387ms
+ ✓ test/PuzzleModalClose.test.js (4 tests) 137ms
+ ✓ test/DialogueSlots.test.js (5 tests) 7ms
+ ✓ test/Faculties.test.js (4 tests) 8ms
+ ✓ test/DaemonBias.test.js (3 tests) 8ms
+ ✓ test/MapData.test.js (7 tests) 13ms
+ ✓ test/RoomData.test.js (4 tests) 5ms
+ ✓ test/TypewriterIntro.test.js (4 tests) 46ms
+ ✓ test/Cast.test.js (4 tests) 6ms
+ ✓ test/EncounterRegistry.test.js (3 tests) 8ms
+ ✓ test/EpisodeLoader.test.js (3 tests) 20ms
+ ✓ test/Roles.test.js (4 tests) 6ms
+ ✓ test/EventBus.test.js (3 tests) 7ms
+ ✓ test/LivesOverlay.test.js (2 tests) 29ms
+
+ Test Files  31 passed (31)
+      Tests  232 passed (232)
+   Start at  11:41:10
+   Duration  2.39s (transform 666ms, setup 0ms, collect 2.28s, tests 1.23s, environment 20.05s, prepare 4.13s)
+```
+Result: PASS — all 232 tests pass across 31 test files (219 existing tests + 13 new tests: 4 PuzzleModalClose, 9 InteractAffordance).

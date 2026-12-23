@@ -20,6 +20,8 @@ export default class PuzzleModal {
     /** @type {HTMLElement|null} */
     this.submitButton = null;
     /** @type {HTMLElement|null} */
+    this.closeButton = null;
+    /** @type {HTMLElement|null} */
     this.failText = null;
     /** @type {HTMLElement|null} */
     this.warningText = null;
@@ -27,12 +29,14 @@ export default class PuzzleModal {
     this.currentPuzzle = null;
     /** @type {(answer: string) => void|null} */
     this.onSubmit = null;
-    /** @type {(() => void)|null} */
+    /** @type {((reason?: string) => void)|null} */
     this.onClose = null;
     this._onPuzzleFailed = this._onPuzzleFailed.bind(this);
     this._onPuzzleWarning = this._onPuzzleWarning.bind(this);
     this._onKeyDown = this._onKeyDown.bind(this);
+    this._onEscapeKey = this._onEscapeKey.bind(this);
     this._onSubmitClick = this._onSubmitClick.bind(this);
+    this._onCloseClick = this._onCloseClick.bind(this);
   }
 
   /**
@@ -41,7 +45,7 @@ export default class PuzzleModal {
    * @returns {void}
    */
   open(puzzle) {
-    this.close();
+    this.close('replace', false);
 
     const root = document.getElementById('ui-root') || document.body;
 
@@ -122,48 +126,91 @@ export default class PuzzleModal {
     submitButton.style.cursor = 'pointer';
     panel.appendChild(submitButton);
 
+    const closeHint = document.createElement('div');
+    closeHint.className = 'puzzle-close-hint';
+    closeHint.textContent = '[ESC] CLOSE';
+    closeHint.style.marginTop = '10px';
+    closeHint.style.fontSize = '12px';
+    closeHint.style.opacity = '0.7';
+    panel.appendChild(closeHint);
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'puzzle-close';
+    closeButton.textContent = 'X';
+    closeButton.title = 'Close (ESC)';
+    closeButton.setAttribute('aria-label', 'Close puzzle');
+    closeButton.style.position = 'absolute';
+    closeButton.style.top = '10px';
+    closeButton.style.right = '10px';
+    closeButton.style.padding = '2px 8px';
+    closeButton.style.font = 'inherit';
+    closeButton.style.cursor = 'pointer';
+    panel.appendChild(closeButton);
+
     element.appendChild(panel);
     root.appendChild(element);
 
     this.element = element;
     this.input = input;
     this.submitButton = submitButton;
+    this.closeButton = closeButton;
     this.failText = failText;
     this.warningText = warningText;
     this.currentPuzzle = puzzle;
 
     input.focus();
     submitButton.addEventListener('click', this._onSubmitClick);
+    closeButton.addEventListener('click', this._onCloseClick);
     input.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keydown', this._onEscapeKey);
     this.eventBus.on('puzzleFailed', this._onPuzzleFailed);
     this.eventBus.on('puzzleWarning', this._onPuzzleWarning);
   }
 
   /**
-   * Closes the modal.
+   * Closes the modal without submitting or applying any penalty.
+   * @param {string} [reason='dismiss']
+   * @param {boolean} [notify=true]
    * @returns {void}
    */
-  close() {
+  close(reason = 'dismiss', notify = true) {
     this._clearWarning();
+    if (this.input && typeof this.input.blur === 'function') {
+      this.input.blur();
+    }
     if (this.element) {
       if (this.submitButton) {
         this.submitButton.removeEventListener('click', this._onSubmitClick);
       }
+      if (this.closeButton) {
+        this.closeButton.removeEventListener('click', this._onCloseClick);
+      }
       if (this.input) {
         this.input.removeEventListener('keydown', this._onKeyDown);
+      }
+      if (
+        typeof document !== 'undefined' &&
+        document.activeElement &&
+        this.element.contains(document.activeElement) &&
+        typeof document.activeElement.blur === 'function'
+      ) {
+        document.activeElement.blur();
       }
       this.element.remove();
       this.element = null;
     }
+    window.removeEventListener('keydown', this._onEscapeKey);
     this.submitButton = null;
+    this.closeButton = null;
     this.input = null;
     this.failText = null;
     this.warningText = null;
     this.currentPuzzle = null;
     this.eventBus.off('puzzleFailed', this._onPuzzleFailed);
     this.eventBus.off('puzzleWarning', this._onPuzzleWarning);
-    if (this.onClose) {
-      this.onClose();
+    if (notify && this.onClose) {
+      this.onClose(reason);
     }
   }
 
@@ -183,9 +230,21 @@ export default class PuzzleModal {
     this._submit();
   }
 
+  _onCloseClick() {
+    this.close();
+  }
+
   _onKeyDown(event) {
     if (event.key === 'Enter') {
       this._submit();
+    }
+  }
+
+  _onEscapeKey(event) {
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      if (event.preventDefault) event.preventDefault();
+      if (event.stopPropagation) event.stopPropagation();
+      this.close();
     }
   }
 

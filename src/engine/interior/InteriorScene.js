@@ -22,6 +22,7 @@ import {
   computeMapCameraPosition
 } from '../map/CameraRig.js';
 import PlayerController from '../player/PlayerController.js';
+import InteractAffordanceSystem from '../interact/InteractAffordanceSystem.js';
 
 // Fixed interior orthographic 3/4 camera: same elevation band as the exterior
 // 32° set camera, with a small -18° yaw so the east-wall exit door reads.
@@ -120,6 +121,8 @@ export default class InteriorScene {
     this.renderer = null;
     /** @type {PlayerController|null} */
     this.playerController = null;
+    /** @type {InteractAffordanceSystem|null} */
+    this.affordances = null;
     /** @type {THREE.Group|null} */
     this.roomRoot = null;
     /** @type {string|null} */
@@ -209,6 +212,12 @@ export default class InteriorScene {
       player
     );
     this.playerController.setMode('interior');
+
+    this.affordances = new InteractAffordanceSystem({
+      scene: this.scene,
+      camera: this.camera,
+      domElement: renderer.domElement
+    });
 
     this.loadRoom('entrance');
 
@@ -663,6 +672,10 @@ export default class InteriorScene {
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room) return;
 
+    if (this.affordances) {
+      this.affordances.setInteractables([]);
+    }
+
     // Clear previous room geometry, lights and procedural textures.
     while (this.roomRoot.children.length > 0) {
       const child = this.roomRoot.children[0];
@@ -685,6 +698,12 @@ export default class InteriorScene {
       this.playerController.setDoors(this.doorMeshes);
       this.playerController.setInteractables(this.interactables);
       this.playerController.setColliders(this._getRoomColliders(room));
+    }
+    if (this.affordances) {
+      this.affordances.setInteractables([
+        ...this.doorMeshes,
+        ...this.interactables
+      ]);
     }
 
     this.gameState.setCurrentNodeId(roomId);
@@ -778,6 +797,15 @@ export default class InteriorScene {
     if (this.playerController) {
       this.playerController.update(dt);
     }
+    if (this.affordances) {
+      const active = Boolean(
+        this.playerController && this.playerController.active
+      );
+      this.affordances.setEnabled(active);
+      if (active && this.playerController) {
+        this.affordances.update(dt, this.playerController.getPosition());
+      }
+    }
 
     this._flickerTime += dt;
     for (const entry of this.flickerLights) {
@@ -832,6 +860,10 @@ export default class InteriorScene {
    */
   dispose() {
     this.eventBus.off('portalEntered', this._onPortalEntered);
+    if (this.affordances) {
+      this.affordances.dispose();
+      this.affordances = null;
+    }
     if (this.playerController) {
       this.playerController.dispose();
       this.playerController = null;

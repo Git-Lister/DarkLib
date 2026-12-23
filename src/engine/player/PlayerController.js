@@ -5,6 +5,7 @@ import {
   directionFromKeys,
   pointInBox
 } from './Movement.js';
+import { resolveInteractable } from '../interact/InteractAffordance.js';
 
 const DEFAULT_SPEED = 4.0;
 const STOP_DISTANCE = 0.15;
@@ -485,9 +486,10 @@ export default class PlayerController {
       const targets = [...this.doors, ...this.interactables];
       if (targets.length > 0) {
         const hits = this.raycaster.intersectObjects(targets, true);
-        if (hits.length > 0) {
-          const hit = hits[0];
-          const userData = hit.object.userData || {};
+        for (const hit of hits) {
+          const resolved = resolveInteractable(hit.object);
+          if (!resolved) continue;
+          const userData = resolved.userData || {};
           if (userData.isDoor && this.eventBus) {
             this.eventBus.emit('portalEntered', {
               doorId: userData.doorId,
@@ -499,6 +501,11 @@ export default class PlayerController {
             this.eventBus.emit('interacted', { puzzleId: userData.puzzleId });
             return;
           }
+          if (userData.isInteractable && this.eventBus) {
+            this.eventBus.emit('interacted', { puzzleId: userData.puzzleId });
+            return;
+          }
+          break;
         }
       }
     }

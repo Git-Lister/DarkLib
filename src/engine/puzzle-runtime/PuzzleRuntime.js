@@ -26,6 +26,10 @@ export default class PuzzleRuntime {
     this.currentPuzzleId = null;
     /** @type {Object<string, number>} */
     this.wrongCounts = {};
+    /** @type {number} */
+    this.reopenCooldownMs = 250;
+    /** @type {number} */
+    this._closedAt = 0;
     this.loader = new PuzzleLoader();
     this.modal = new PuzzleModal(eventBus);
     this.modal.onSubmit = (answer) => {
@@ -33,9 +37,27 @@ export default class PuzzleRuntime {
         this.submitAnswer(this.currentPuzzleId, answer);
       }
     };
-    this.modal.onClose = () => {
-      this._resetAllWrongCounts();
+    this.modal.onClose = (reason) => {
+      this._onModalClosed(reason);
     };
+  }
+
+  _now() {
+    if (
+      typeof performance !== 'undefined' &&
+      typeof performance.now === 'function'
+    ) {
+      return performance.now();
+    }
+    return Date.now();
+  }
+
+  _onModalClosed(reason = 'dismiss') {
+    this._resetAllWrongCounts();
+    this.currentPuzzleId = null;
+    if (reason === 'dismiss') {
+      this._closedAt = this._now();
+    }
   }
 
   /**
@@ -65,10 +87,32 @@ export default class PuzzleRuntime {
     if (!puzzle) {
       return;
     }
+    if (
+      this._closedAt > 0 &&
+      this._now() - this._closedAt < this.reopenCooldownMs
+    ) {
+      return;
+    }
+    this._closedAt = 0;
     this.currentPuzzleId = puzzleId;
     this.wrongCounts[puzzleId] = 0;
     this.eventBus.emit('puzzleOpened', puzzle);
     this.modal.open(puzzle);
+  }
+
+  /**
+   * Closes the active puzzle modal without solving or failing it, clearing all
+   * warning counters and the current puzzle id.
+   * @returns {void}
+   */
+  closePuzzle() {
+    if (this.modal && this.modal.element) {
+      this.modal.close('dismiss');
+      return;
+    }
+    this._resetAllWrongCounts();
+    this.currentPuzzleId = null;
+    this._closedAt = this._now();
   }
 
   /**
@@ -113,7 +157,7 @@ export default class PuzzleRuntime {
 
     if (correct) {
       this.gameState.markSolved(puzzleId); // emits puzzleSolved
-      this.modal.close();
+      this.modal.close('solved');
       return;
     }
 
